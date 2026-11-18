@@ -31,6 +31,8 @@ static int log_n;
 static bool pps_pending;
 static uint32_t pps_count;
 static uint64_t pps_edge_us;
+static mcu_fw_status_msg_t fw_status;
+static bool fw_status_pending;
 static uint16_t consumer_pending;
 static bool consumer_dirty;
 
@@ -98,6 +100,11 @@ void usb_link_send_pps(uint32_t count, uint64_t edge_us) {
     pps_pending = true;
 }
 
+void usb_link_send_fw_status(const void *status) {
+    memcpy(&fw_status, status, sizeof(fw_status));
+    fw_status_pending = true;
+}
+
 void usb_link_consumer_key(uint16_t usage) {
     consumer_pending = usage;
     consumer_dirty = true;
@@ -122,6 +129,12 @@ static void send_vendor(void) {
             seq++;
             pps_pending = false;
         }
+        return;
+    }
+    if (fw_status_pending) {
+        // Firmware update flow control: the host waits for this before the next chunk.
+        memcpy(buf, &fw_status, sizeof(fw_status));
+        if (tud_hid_n_report(USB_ITF_VENDOR, 0, buf, sizeof(buf))) fw_status_pending = false;
         return;
     }
     if (info_pending) {
@@ -216,6 +229,19 @@ void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id, hid_report_type_
         for (int i = 0; i < n; i++) app_on_host_set(m->props[i].prop, m->props[i].v0, m->props[i].v1);
         break;
     }
+    case MCU_MSG_HOST_REBOOT: {
+        const mcu_bootsel_msg_t *m = (const mcu_bootsel_msg_t *)msg;
+        if (m->magic == MCU_REBOOT_MAGIC) app_on_reboot_request();
+        break;
+    }
+    case MCU_MSG_HOST_FW_BEGIN:
+    case MCU_MSG_HOST_FW_DATA:
+    case MCU_MSG_HOST_FW_END:
+    case MCU_MSG_HOST_FW_APPLY:
+    case MCU_MSG_HOST_FW_ABORT:
+    case MCU_MSG_HOST_FW_QUERY:
+        app_on_fw_msg(msg, sizeof(msg));
+        break;
     case MCU_MSG_HOST_BOOTSEL: {
         const mcu_bootsel_msg_t *m = (const mcu_bootsel_msg_t *)msg;
         if (m->magic == MCU_BOOTSEL_MAGIC) app_on_bootsel_request();

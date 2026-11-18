@@ -18,13 +18,59 @@
 #include "nmea.h"
 #include "periph.h"
 #include "pico/bootrom.h"
+#include "fw_update.h"
+#include "pico/flash.h"
+#include "pico/sha256.h"
+#include "boot/picoboot_constants.h"
+#include "boot/picobin.h"
+#include "hardware/regs/addressmap.h"
 #include "pico/stdlib.h"
 #include "power_sm.h"
 #include "usb_link.h"
 
-#define FW_MAJOR 0
-#define FW_MINOR 2
-#define FW_PATCH 0
+// FW_MAJOR/FW_MINOR/FW_PATCH come from CMakeLists.txt (also the IMAGE_DEF version)
+
+#ifndef PICO_CRT0_IMAGE_TYPE_TBYB
+#define PICO_CRT0_IMAGE_TYPE_TBYB 0
+#endif
+
+// How the bootrom started us (A/B slot, flash-update boot, TBYB buy pending).
+static int boot_partition = -1;
+static uint8_t boot_type;
+static bool buy_pending;
+
+// Try before you buy. A staged image boots once (flash-update boot) with the bootrom's
+// watchdog armed (16.7 s) and its "boot the other slot" request in the watchdog scratch
+// registers. It stays only if it calls explicit_buy in that window. While the buy is
+// pending this firmware leaves the watchdog alone (no watchdog_enable/_reboot: both
+// overwrite scratch[4] and lose the way back) and starts its own watchdog after buying.
+// Buy rule: with the VIM3 running, only once the VHAL link has been up for TBYB_LINK_MS
+// (the image can talk to Android, so it can be updated again); with the VIM3 off (the
+// normal case, applied while parked), after TBYB_SELFTEST_MS of a healthy main loop.
+// Otherwise do nothing: the bootrom's watchdog fires and the old slot boots.
+#define TBYB_LINK_MS 3000u
+#define TBYB_SELFTEST_MS 8000u
+static uint8_t buy_workarea[4096] __attribute__((aligned(4), unused));
+static uint32_t tbyb_link_since __attribute__((unused));
+static uint32_t wd_scratch[8], wd_ctrl, wd_reason;  // as the bootrom left them
+static uint32_t boot_rp0;  // bootrom reboot_params[0] (flash-update base on a FLASH_UPDATE boot)
+static fwu_t fwu;          // firmware update into the other A/B slot
+
+// Version tag: lets the updater check what an image is before it boots (fwu_find_tag).
+// volatile: real reads in app_fill_info keep it from being folded away and gc-ed
+const volatile mcu_fw_tag_t fw_tag __attribute__((used, aligned(4))) = {
+    MCU_FW_TAG_MAGIC0, MCU_FW_TAG_MAGIC1, FW_MAJOR, FW_MINOR, FW_PATCH, BOARD_REV,
+    PICO_CRT0_IMAGE_TYPE_TBYB, {0, 0, 0}};
+
+static void read_boot_info(void) {
+    boot_info_t bi;
+    if (rom_get_boot_info(&bi)) {
+        boot_partition = bi.partition;
+        boot_type = bi.boot_type;
+        buy_pending = (bi.tbyb_and_update_info & BOOT_TBYB_AND_UPDATE_FLAG_BUY_PENDING) != 0;
+        boot_rp0 = bi.reboot_params[0];
+    }
+}
 
 #define BL_PWM_HZ 32768u        // same period (30518 ns) the VHAL used on the VIM3 PWM
 #define LOW_BATT_MV 12200       // shut down from suspend below this (~50% charge at rest: the car must still start)...
@@ -637,18 +683,59 @@ static void report_changes(bool force) {
     }
 }
 
-void app_on_snapshot_request(void) { report_changes(true); }
+// Diagnostic: where the A/B slots are and whether each still starts with an image block.
+static void log_slots(void) {
+    char out[60];
+    int len = 0;
+    if (!buy_pending && rom_load_partition_table(buy_workarea, sizeof(buy_workarea), false) < 0) {
+        usb_link_log("slots: no partition table");
+        return;
+    }
+    for (uint p = 0; p < 2; p++) {
+        uint32_t w[3];
+        int n = rom_get_partition_table_info(w, 3, PT_INFO_PARTITION_LOCATION_AND_FLAGS |
+                                                       PT_INFO_SINGLE_PARTITION | (p << 24));
+        if (n < 3) {
+            len += snprintf(out + len, sizeof(out) - len, "p%u:err%d ", p, n);
+            continue;
+        }
+        uint32_t first = (w[1] & PICOBIN_PARTITION_LOCATION_FIRST_SECTOR_BITS) >>
+                         PICOBIN_PARTITION_LOCATION_FIRST_SECTOR_LSB;
+        uint32_t last = (w[1] & PICOBIN_PARTITION_LOCATION_LAST_SECTOR_BITS) >>
+                        PICOBIN_PARTITION_LOCATION_LAST_SECTOR_LSB;
+        const uint32_t *f = (const uint32_t *)(XIP_NOCACHE_NOALLOC_NOTRANSLATE_BASE + first * 4096u);
+        int marker = -1;
+        for (int i = 0; i < 1024; i++)
+            if (f[i] == PICOBIN_BLOCK_MARKER_START) { marker = i * 4; break; }
+        len += snprintf(out + len, sizeof(out) - len, "p%u:%lx w0=%08lx s2=%08lx blk@%d ", p,
+                        (unsigned long)first, (unsigned long)f[0], (unsigned long)f[2048], marker);
+        (void)last;
+    }
+    usb_link_log("%s", out);
+    usb_link_log("boot type %u rp0=%08lx slot %d", boot_type, (unsigned long)boot_rp0, boot_partition);
+}
+
+void app_on_snapshot_request(void) {
+    report_changes(true);
+    log_slots();
+}
 
 void app_fill_info(void *p) {
     mcu_info_msg_t *info = p;
-    info->fw_major = FW_MAJOR;
-    info->fw_minor = FW_MINOR;
-    info->fw_patch = FW_PATCH;
+    // From the tag, which also keeps it in the image (--gc-sections drops unreferenced data)
+    info->fw_major = fw_tag.major;
+    info->fw_minor = fw_tag.minor;
+    info->fw_patch = fw_tag.patch;
     info->reset_reason = reset_reason;
     info->board_rev = BOARD_REV;
-    info->flags = en_pullup ? MCU_INFO_FLAG_EN_PULLUP : 0;
+    info->flags = (en_pullup ? MCU_INFO_FLAG_EN_PULLUP : 0) |
+                  (fwu.slot_size ? MCU_INFO_FLAG_FW_UPDATE : 0) |
+                  (buy_pending ? MCU_INFO_FLAG_BUY_PENDING : 0) |
+                  (boot_partition == 1 ? MCU_INFO_FLAG_SLOT_B : 0);
     info->uptime_s = now_ms / 1000;
-    snprintf(info->build, sizeof(info->build), "%s %s", __DATE__, __TIME__);
+    snprintf(info->build, sizeof(info->build), "%.11s %.8s %c b%u%s%s", __DATE__, __TIME__,
+             boot_partition == 0 ? 'A' : boot_partition == 1 ? 'B' : '-', boot_type,
+             PICO_CRT0_IMAGE_TYPE_TBYB ? " tbyb" : "", buy_pending ? " buy-pending" : "");
 }
 
 static int32_t pending_report = -1, pending_report_param;
@@ -697,6 +784,145 @@ void app_on_host_set(uint32_t prop, int32_t v0, int32_t v1) {
 
 static bool bootsel_requested;
 void app_on_bootsel_request(void) { bootsel_requested = true; }
+static bool reboot_requested;
+void app_on_reboot_request(void) { reboot_requested = true; }
+
+static void tbyb_task(bool link, bool vim3_on) {
+    if (!buy_pending) return;
+#ifndef CARRADIO_NO_BUY  // test build: never buys, to check the return to the old slot
+    bool ok;
+    if (vim3_on) {
+        if (!link) tbyb_link_since = 0;
+        else if (!tbyb_link_since) tbyb_link_since = now_ms ? now_ms : 1;
+        ok = tbyb_link_since && now_ms - tbyb_link_since >= TBYB_LINK_MS;
+    } else {
+        ok = now_ms >= TBYB_SELFTEST_MS;
+    }
+    if (!ok) return;
+    int rc = rom_explicit_buy(buy_workarea, sizeof(buy_workarea));
+    usb_link_log("tbyb: explicit_buy rc=%d (%s)", rc, vim3_on ? "link" : "self-test");
+    if (rc == 0) {
+        buy_pending = false;
+        fwu.buy_pending = false;
+        watchdog_enable(2000, true);  // ours from now on
+        usb_link_begin_snapshot();     // fresh MCU_MSG_INFO without "buy-pending"
+        app_on_snapshot_request();
+        usb_link_end_snapshot();
+    }
+#endif
+}
+
+// ---------------------------------------------------------------- firmware update
+
+static bool fw_apply_now;
+
+// Flash writes go through the bootrom's flash_op on STORAGE addresses (no translation):
+// the SDK's flash_range_* run the bootrom's exit_xip/enable-XIP sequence, which on an image
+// running from a partition (QMI address translation) crashed us at the first erase.
+static bool flash_storage_op(uint32_t op, uint32_t off, uint32_t len, const uint8_t *data) {
+    cflash_flags_t flags = {(op << CFLASH_OP_LSB) |
+                            (CFLASH_SECLEVEL_VALUE_SECURE << CFLASH_SECLEVEL_LSB) |
+                            (CFLASH_ASPACE_VALUE_STORAGE << CFLASH_ASPACE_LSB)};
+    int rc = rom_flash_op(flags, XIP_BASE + off, len, (uint8_t *)data);
+    if (rc) usb_link_log("fw: flash_op %lu @%lx rc=%d", (unsigned long)op, (unsigned long)off, rc);
+    return rc == 0;
+}
+static bool f_erase(uint32_t off, uint32_t len) {
+    return flash_storage_op(CFLASH_OP_VALUE_ERASE, off, len, NULL);
+}
+static bool f_program(uint32_t off, const uint8_t *data, uint32_t len) {
+    return flash_storage_op(CFLASH_OP_VALUE_PROGRAM, off, len, data);
+}
+static const uint8_t *f_map(uint32_t off) {
+    return (const uint8_t *)(XIP_NOCACHE_NOALLOC_NOTRANSLATE_BASE + off);
+}
+static void f_sha256(const uint8_t *a, uint32_t alen, const uint8_t *b, uint32_t blen, uint8_t out[32]) {
+    pico_sha256_state_t st;
+    sha256_result_t r;
+    memset(out, 0, 32);
+    if (pico_sha256_try_start(&st, SHA256_BIG_ENDIAN, false) != PICO_OK) return;
+    if (alen) pico_sha256_update_blocking(&st, a, alen);
+    if (blen) pico_sha256_update_blocking(&st, b, blen);
+    pico_sha256_finish(&st, &r);
+    memcpy(out, r.bytes, 32);
+}
+static const fwu_ops_t fwu_ops = {f_erase, f_program, f_map, f_sha256};
+
+// The slot we may write: the other one of the A/B pair (storage offsets).
+static void fw_update_init(void) {
+    uint32_t base = 0, size = 0;
+    if ((boot_partition == 0 || boot_partition == 1) &&
+        rom_load_partition_table(buy_workarea, sizeof(buy_workarea), false) >= 0) {
+        uint32_t w[3];
+        uint other = boot_partition == 0 ? 1 : 0;
+        if (rom_get_partition_table_info(w, 3, PT_INFO_PARTITION_LOCATION_AND_FLAGS |
+                                                   PT_INFO_SINGLE_PARTITION | (other << 24)) >= 3) {
+            uint32_t first = (w[1] & PICOBIN_PARTITION_LOCATION_FIRST_SECTOR_BITS) >>
+                             PICOBIN_PARTITION_LOCATION_FIRST_SECTOR_LSB;
+            uint32_t last = (w[1] & PICOBIN_PARTITION_LOCATION_LAST_SECTOR_BITS) >>
+                            PICOBIN_PARTITION_LOCATION_LAST_SECTOR_LSB;
+            base = first * FWU_SECTOR;
+            size = (last - first + 1) * FWU_SECTOR;
+        }
+    }
+    fwu_init(&fwu, &fwu_ops, base, size, FW_MAJOR, FW_MINOR, FW_PATCH, BOARD_REV, buy_pending);
+}
+
+static void send_fw_status(void) {
+    mcu_fw_status_msg_t m;
+    fwu_fill_status(&fwu, &m);
+    m.running_slot = (int8_t)boot_partition;
+    usb_link_send_fw_status(&m);
+}
+
+void app_on_fw_msg(const uint8_t *msg, unsigned len) {
+    (void)len;
+    switch (msg[0]) {
+    case MCU_MSG_HOST_FW_BEGIN: {
+        const mcu_fw_begin_msg_t *m = (const mcu_fw_begin_msg_t *)msg;
+        if (m->magic == MCU_FW_MAGIC) fwu_begin(&fwu, m->size, m->sha256);
+        break;
+    }
+    case MCU_MSG_HOST_FW_DATA: {
+        const mcu_fw_data_msg_t *m = (const mcu_fw_data_msg_t *)msg;
+        fwu_data(&fwu, m->offset, m->data, m->len);
+        break;
+    }
+    case MCU_MSG_HOST_FW_END:
+    case MCU_MSG_HOST_FW_APPLY:
+    case MCU_MSG_HOST_FW_ABORT: {
+        const mcu_fw_cmd_msg_t *m = (const mcu_fw_cmd_msg_t *)msg;
+        if (m->magic != MCU_FW_MAGIC) break;
+        if (msg[0] == MCU_MSG_HOST_FW_END) {
+            fwu_end(&fwu);
+            usb_link_log("fw: staged state %u err %u", fwu.state, fwu.error);
+        } else if (msg[0] == MCU_MSG_HOST_FW_APPLY) {
+            if (fwu_apply(&fwu)) fw_apply_now = m->arg == MCU_FW_APPLY_NOW;
+        } else {
+            fwu_abort(&fwu);
+            fw_apply_now = false;
+        }
+        break;
+    }
+    default:  // QUERY
+        break;
+    }
+    send_fw_status();
+}
+
+// Boot the staged image (flash-update boot: the bootrom prefers the slot we wrote).
+static void fw_apply_task(void) {
+    if (fwu.state != MCU_FW_APPLY_PENDING) return;
+    bool parked = psm.state == MCU_PWR_OFF && !inputs[IN_ACC].stable && !inputs[IN_SERVICE].stable;
+    if (!fw_apply_now && !parked) return;
+    usb_link_log("fw: rebooting into the staged image");
+    gpio_put(PIN_AMP_EN, 0);
+    gpio_put(PIN_DAC_MUTE, 0);
+    sleep_ms(50);
+    rom_reboot(REBOOT2_FLAG_REBOOT_TYPE_FLASH_UPDATE | REBOOT2_FLAG_NO_RETURN_ON_SUCCESS, 10,
+               XIP_BASE + fwu.slot_base, 0);
+    while (true) tight_loop_contents();
+}
 
 // ---------------------------------------------------------------- buttons
 
@@ -719,6 +945,11 @@ static void buttons(bool changed[IN_COUNT]) {
 // ---------------------------------------------------------------- main
 
 int main(void) {
+    for (int i = 0; i < 8; i++) wd_scratch[i] = watchdog_hw->scratch[i];
+    wd_ctrl = watchdog_hw->ctrl;
+    wd_reason = watchdog_hw->reason;
+    read_boot_info();
+    fw_update_init();
     reset_reason = watchdog_caused_reboot() ? MCU_RESET_WATCHDOG : MCU_RESET_POWER_ON;
     board_init();
     backlight_init();
@@ -749,11 +980,16 @@ int main(void) {
     }
 
     usb_link_init();
-    watchdog_enable(2000, true);
+    usb_link_log("wd ctrl=%08lx reason=%lx s0-3 %08lx %08lx %08lx %08lx", (unsigned long)wd_ctrl,
+                 (unsigned long)wd_reason, (unsigned long)wd_scratch[0], (unsigned long)wd_scratch[1],
+                 (unsigned long)wd_scratch[2], (unsigned long)wd_scratch[3]);
+    usb_link_log("wd s4-7 %08lx %08lx %08lx %08lx", (unsigned long)wd_scratch[4],
+                 (unsigned long)wd_scratch[5], (unsigned long)wd_scratch[6], (unsigned long)wd_scratch[7]);
+    if (!buy_pending) watchdog_enable(2000, true);
 
     uint32_t last_loop_ms = now_ms;
     while (true) {
-        watchdog_update();
+        if (!buy_pending) watchdog_update();
         now_ms = to_ms_since_boot(get_absolute_time());
         pps_task();
         usb_link_task(now_ms);
@@ -766,6 +1002,8 @@ int main(void) {
         gnss_task();
 
         bool link = usb_link_up();
+        tbyb_task(link, inputs[IN_SBC].stable);
+        fw_apply_task();
         pwr_inputs_t in = {
             .acc = inputs[IN_ACC].stable,
             .sbc_on = inputs[IN_SBC].stable,
@@ -823,6 +1061,21 @@ int main(void) {
             gpio_put(PIN_DAC_MUTE, 0);
             sleep_ms(50);
             rom_reset_usb_boot_extra(-1, 0, false);
+        }
+        if (reboot_requested && buy_pending) {
+            // Not watchdog_reboot (it would clear the bootrom's way back): let the bootrom's
+            // watchdog fire, which boots the old slot.
+            gpio_put(PIN_AMP_EN, 0);
+            gpio_put(PIN_DAC_MUTE, 0);
+            while (true) tight_loop_contents();
+        }
+        if (reboot_requested) {
+            // Plain reboot (normal boot type): with R72 as a pull-down this cuts the VIM3 supply.
+            gpio_put(PIN_AMP_EN, 0);
+            gpio_put(PIN_DAC_MUTE, 0);
+            sleep_ms(50);
+            watchdog_reboot(0, 0, 0);
+            while (true) tight_loop_contents();
         }
 
         // Nothing urgent: idle until the next millisecond (the USB IRQ wakes us earlier).

@@ -15,6 +15,7 @@ cc_binary {
 
     srcs: [
         "Main.cpp",
+        "McuFwUpdater.cpp",
         "McuLink.cpp",
         "SchuurmanVehicleHardware.cpp",
     ],
@@ -24,6 +25,7 @@ cc_binary {
     shared_libs: [
         "libbase",
         "libbinder_ndk",
+        "libcrypto",
         "liblog",
         "libutils",
         "android.hardware.automotive.vehicle-V4-ndk",
@@ -44,18 +46,21 @@ cc_binary {
     ]
 }
 
-// Debug tool for the peripheral board MCU (adb root shell): mcutool status | watch | set | bootsel
+// Debug tool for the peripheral board MCU (adb root shell): mcutool status | watch | set | bootsel |
+// reboot | fw (firmware update into the other A/B slot)
 cc_binary {
     name: "mcutool",
     vendor: true,
     srcs: [
         "mcutool.cpp",
+        "McuFwUpdater.cpp",
         "McuLink.cpp",
     ],
     local_include_dirs: ["."],
     header_libs: ["gschuurman_mcu_protocol_headers"],
     shared_libs: [
         "libbase",
+        "libcrypto",
         "liblog",
     ],
     cflags: ["-Wall", "-Wextra", "-Werror"],

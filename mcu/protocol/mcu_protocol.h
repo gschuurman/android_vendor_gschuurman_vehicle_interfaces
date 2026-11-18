@@ -32,11 +32,20 @@ enum {
     MCU_MSG_PROPS = 0x01,       // mcu_props_msg_t: property updates
     MCU_MSG_INFO = 0x02,        // mcu_info_msg_t: firmware and board info
     MCU_MSG_LOG = 0x03,         // mcu_log_msg_t: one line of text
+    MCU_MSG_FW_STATUS = 0x04,   // mcu_fw_status_msg_t: firmware update state (answers 0x86-0x8B)
     // host -> MCU
     MCU_MSG_HOST_HELLO = 0x81,  // mcu_hello_msg_t: heartbeat, send every second
     MCU_MSG_HOST_SET = 0x82,    // mcu_props_msg_t: property writes
     MCU_MSG_HOST_SNAPSHOT = 0x83, // ask for MCU_MSG_INFO plus every property
     MCU_MSG_HOST_BOOTSEL = 0x84,  // reboot into the USB bootloader (needs magic)
+    MCU_MSG_HOST_REBOOT = 0x85,   // mcu_bootsel_msg_t with MCU_REBOOT_MAGIC: plain reboot
+    // Firmware update into the other A/B slot (see "Firmware update" below)
+    MCU_MSG_HOST_FW_BEGIN = 0x86, // mcu_fw_begin_msg_t
+    MCU_MSG_HOST_FW_DATA = 0x87,  // mcu_fw_data_msg_t
+    MCU_MSG_HOST_FW_END = 0x88,   // mcu_fw_cmd_msg_t: all data sent, verify and stage
+    MCU_MSG_HOST_FW_APPLY = 0x89, // mcu_fw_cmd_msg_t: boot the staged image (arg = MCU_FW_APPLY_*)
+    MCU_MSG_HOST_FW_ABORT = 0x8A, // mcu_fw_cmd_msg_t: drop a transfer or staged image
+    MCU_MSG_HOST_FW_QUERY = 0x8B, // mcu_fw_cmd_msg_t: just answer with MCU_MSG_FW_STATUS
 };
 
 // Flags in mcu_props_msg_t.flags
@@ -71,6 +80,9 @@ typedef struct __attribute__((packed)) {
 } mcu_info_msg_t;
 
 #define MCU_INFO_FLAG_EN_PULLUP 0x01  // VIM3 supply survives MCU resets (R72 is a pull-up)
+#define MCU_INFO_FLAG_FW_UPDATE 0x02  // A/B slots: accepts MCU_MSG_HOST_FW_* (firmware >= 0.3.0)
+#define MCU_INFO_FLAG_BUY_PENDING 0x04  // running a staged image that has not bought itself yet
+#define MCU_INFO_FLAG_SLOT_B    0x08  // running from slot B (else A)
 
 enum { MCU_RESET_POWER_ON = 0, MCU_RESET_WATCHDOG = 1, MCU_RESET_HOST = 2, MCU_RESET_OTHER = 3 };
 
@@ -88,12 +100,90 @@ typedef struct __attribute__((packed)) {
 } mcu_hello_msg_t;
 
 #define MCU_BOOTSEL_MAGIC 0xB007CAFEu
+#define MCU_REBOOT_MAGIC 0x8E8007EDu
 
 typedef struct __attribute__((packed)) {
     uint8_t type;   // MCU_MSG_HOST_BOOTSEL
     uint8_t reserved[3];
     uint32_t magic; // MCU_BOOTSEL_MAGIC
 } mcu_bootsel_msg_t;
+
+// ---- Firmware update ----
+// The image is the TBYB build (carradio_mcu_tbyb.bin, shipped as /vendor/etc/mcu/mcu.bin).
+// BEGIN, then DATA in order (stop-and-wait: send the next chunk at status.next_offset),
+// END (the MCU checks size, SHA-256 and the version tag, writes the first sector last),
+// APPLY. The staged image boots once and stays only if it buys itself; see firmware/README.
+#define MCU_FW_MAGIC 0x4D465743u   // "CWFM"
+#define MCU_FW_CHUNK 56
+
+typedef struct __attribute__((packed)) {
+    uint8_t type;   // MCU_MSG_HOST_FW_BEGIN
+    uint8_t reserved[3];
+    uint32_t magic; // MCU_FW_MAGIC
+    uint32_t size;  // image size in bytes
+    uint8_t sha256[32];
+} mcu_fw_begin_msg_t;
+
+typedef struct __attribute__((packed)) {
+    uint8_t type;   // MCU_MSG_HOST_FW_DATA
+    uint8_t len;    // 1..MCU_FW_CHUNK
+    uint8_t reserved[2];
+    uint32_t offset;
+    uint8_t data[MCU_FW_CHUNK];
+} mcu_fw_data_msg_t;
+
+typedef struct __attribute__((packed)) {
+    uint8_t type;   // MCU_MSG_HOST_FW_END/APPLY/ABORT/QUERY
+    uint8_t arg;    // APPLY: MCU_FW_APPLY_*
+    uint8_t reserved[2];
+    uint32_t magic; // MCU_FW_MAGIC
+} mcu_fw_cmd_msg_t;
+
+#define MCU_FW_APPLY_WHEN_OFF 1  // at the next full power off (ACC off, VIM3 off): the default
+#define MCU_FW_APPLY_NOW 2       // now; with R72 as a pull-down this cuts the VIM3 supply
+
+enum {
+    MCU_FW_IDLE = 0,
+    MCU_FW_RECEIVING = 1,
+    MCU_FW_STAGED = 2,       // verified in the other slot, waiting for APPLY
+    MCU_FW_APPLY_PENDING = 3, // APPLY WHEN_OFF accepted, waiting for power off
+    MCU_FW_ERROR = 4,
+};
+
+enum {
+    MCU_FW_OK = 0,
+    MCU_FW_ERR_BUSY = 1,      // a staged image is still buying itself: its old slot is the fallback
+    MCU_FW_ERR_SIZE = 2,      // empty or larger than the slot
+    MCU_FW_ERR_SEQUENCE = 3,  // DATA/END/APPLY out of order
+    MCU_FW_ERR_HASH = 4,      // SHA-256 mismatch after writing
+    MCU_FW_ERR_NOT_FW = 5,    // no version tag: not a firmware for this board
+    MCU_FW_ERR_SAME_VERSION = 6, // same version as the running one (A/B order undefined)
+    MCU_FW_ERR_NOT_TBYB = 7,  // plain image: would not survive the next reset
+    MCU_FW_ERR_FLASH = 8,
+    MCU_FW_ERR_NO_SLOTS = 9,  // no A/B partition table
+};
+
+typedef struct __attribute__((packed)) {
+    uint8_t type;      // MCU_MSG_FW_STATUS
+    uint8_t state;     // MCU_FW_*
+    uint8_t error;     // MCU_FW_ERR_*
+    int8_t running_slot;  // 0 = A, 1 = B, -1 unknown
+    uint32_t next_offset;
+    uint32_t size;
+    uint8_t staged_major, staged_minor, staged_patch;  // valid in STAGED/APPLY_PENDING
+    uint8_t flags;     // MCU_INFO_FLAG_BUY_PENDING
+} mcu_fw_status_msg_t;
+
+// Version tag every firmware image carries (found by scanning the image).
+#define MCU_FW_TAG_MAGIC0 0x52414343u  // "CCAR"
+#define MCU_FW_TAG_MAGIC1 0x57464F49u  // "IOFW"
+typedef struct __attribute__((packed)) {
+    uint32_t magic0, magic1;
+    uint8_t major, minor, patch;
+    uint8_t board_rev;
+    uint8_t tbyb;      // 1 = try-before-you-buy build
+    uint8_t reserved[3];
+} mcu_fw_tag_t;
 
 // ---- Property IDs ----
 // Standard VHAL properties the link carries (values as in VehicleProperty.aidl).

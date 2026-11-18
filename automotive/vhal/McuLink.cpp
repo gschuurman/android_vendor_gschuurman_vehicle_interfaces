@@ -143,6 +143,13 @@ bool McuLink::rebootToBootloader() {
     return writeReport(reinterpret_cast<const uint8_t*>(&m), sizeof(m));
 }
 
+bool McuLink::reboot() {
+    mcu_bootsel_msg_t m{};
+    m.type = MCU_MSG_HOST_REBOOT;
+    m.magic = MCU_REBOOT_MAGIC;
+    return writeReport(reinterpret_cast<const uint8_t*>(&m), sizeof(m));
+}
+
 void McuLink::loop() {
     using Clock = std::chrono::steady_clock;
     auto lastHello = Clock::now() - std::chrono::seconds(10);
@@ -209,6 +216,13 @@ void McuLink::loop() {
                         memcpy(&m, buf, std::min<size_t>(n, sizeof(m)));
                         m.text[sizeof(m.text) - 1] = 0;
                         LOG(INFO) << "MCU: " << m.text;
+                        break;
+                    }
+                    case MCU_MSG_FW_STATUS: {
+                        mcu_fw_status_msg_t m{};
+                        memcpy(&m, buf, std::min<size_t>(n, sizeof(m)));
+                        std::lock_guard<std::mutex> lk(mFwMutex);
+                        if (mOnFwStatus) mOnFwStatus(m);
                         break;
                     }
                     default:

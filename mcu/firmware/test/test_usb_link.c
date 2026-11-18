@@ -31,6 +31,9 @@ void app_on_snapshot_request(void) {
     for (uint32_t i = 0; i < 7; i++) usb_link_send_prop(0x21400600 + i, (int32_t)i, 0);
 }
 void app_on_bootsel_request(void) {}
+void app_on_reboot_request(void) {}
+static int fw_msgs;
+void app_on_fw_msg(const uint8_t *msg, unsigned len) { (void)msg; (void)len; fw_msgs++; }
 void app_fill_info(void *p) { ((mcu_info_msg_t *)p)->board_rev = 6; }
 static uint64_t fake_us;
 uint64_t app_time_us(void) { return fake_us; }
