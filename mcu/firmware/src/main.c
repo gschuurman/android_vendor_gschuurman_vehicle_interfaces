@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "board.h"
+#include "btn_decode.h"
 #include "hardware/adc.h"
 #include "hardware/clocks.h"
 #include "hardware/gpio.h"
@@ -25,7 +26,7 @@
 
 #define FW_MAJOR 0
 #define FW_MINOR 2
-#define FW_PATCH 8
+#define FW_PATCH 9
 
 #define BL_PWM_HZ 32768u        // same period (30518 ns) the VHAL used on the VIM3 PWM
 #define LOW_BATT_MV 12200       // shut down from suspend below this (~50% charge at rest: the car must still start)...
@@ -836,19 +837,34 @@ void app_on_bootsel_request(void) { bootsel_requested = true; }
 
 // ---------------------------------------------------------------- buttons
 
-static void buttons(bool changed[IN_COUNT]) {
-    // Volume and mute: HID consumer keys while held; Android repeats held keys itself.
-    if (changed[IN_BTN_VOLUP] || changed[IN_BTN_VOLDN] || changed[IN_BTN_MUTE]) {
-        uint16_t usage = 0;
-        if (inputs[IN_BTN_VOLUP].stable) usage = 0x00E9;
-        else if (inputs[IN_BTN_VOLDN].stable) usage = 0x00EA;
-        else if (inputs[IN_BTN_MUTE].stable) usage = 0x00E2;
-        usb_link_consumer_key(usage);
+static btn_dec_t btn_dec;
+static bool btn_tap_release;  // key-up owed after a short tap
+
+// Button bar v4: single buttons plus diode-coded two-line combos (src/btn_decode.h).
+// Media keys go out as HID consumer keys while held (Android repeats held keys itself);
+// the screen button toggles the backlight here and tells the VHAL.
+static void buttons(void) {
+    uint8_t lines = (inputs[IN_BTN_SCREEN].stable ? BTN_LINE_S : 0) |
+                    (inputs[IN_BTN_VOLUP].stable ? BTN_LINE_U : 0) |
+                    (inputs[IN_BTN_VOLDN].stable ? BTN_LINE_D : 0) |
+                    (inputs[IN_BTN_MUTE].stable ? BTN_LINE_M : 0);
+    btn_ev_t ev = btn_dec_step(&btn_dec, lines, now_ms);
+    if (ev.press == BTN_SCREEN) {
+        if (pwr_display_allowed(&psm)) {
+            screen_on = !screen_on;
+            usb_link_send_prop(MCU_PROP_SCREEN_POWER, screen_on, 0);
+        }
+    } else if (ev.press != BTN_NONE) {
+        usb_link_consumer_key(btn_consumer_usage(ev.press));
     }
-    // Screen button: toggle the backlight here, tell the VHAL.
-    if (changed[IN_BTN_SCREEN] && inputs[IN_BTN_SCREEN].stable && pwr_display_allowed(&psm)) {
-        screen_on = !screen_on;
-        usb_link_send_prop(MCU_PROP_SCREEN_POWER, screen_on, 0);
+    if (ev.release != BTN_NONE && ev.release != BTN_SCREEN) {
+        if (ev.press == ev.release) {
+            // Tap shorter than the settle time: usb_link keeps only the latest consumer
+            // value, so send the key-up once the key-down report has gone out.
+            btn_tap_release = true;
+        } else {
+            usb_link_consumer_key(0);
+        }
     }
 }
 
@@ -894,9 +910,12 @@ int main(void) {
         pps_task();
         usb_link_task(now_ms);
 
-        bool changed[IN_COUNT];
-        for (int i = 0; i < IN_COUNT; i++) changed[i] = din_update(&inputs[i], now_ms);
-        buttons(changed);
+        for (int i = 0; i < IN_COUNT; i++) din_update(&inputs[i], now_ms);
+        if (btn_tap_release && usb_link_consumer_idle()) {
+            btn_tap_release = false;
+            usb_link_consumer_key(0);
+        }
+        buttons();
         measure();
         lux_task();
         gnss_task();

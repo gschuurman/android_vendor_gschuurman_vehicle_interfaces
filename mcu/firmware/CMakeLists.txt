@@ -21,6 +21,7 @@ add_executable(carradio_mcu
     src/periph.c
     src/usb_link.c
     src/usb_descriptors.c
+    src/btn_decode.c
 )
 
 target_include_directories(carradio_mcu PRIVATE

@@ -126,6 +126,8 @@ void usb_link_consumer_key(uint16_t usage) {
     consumer_dirty = true;
 }
 
+bool usb_link_consumer_idle(void) { return !consumer_dirty; }
+
 static void send_vendor(void) {
     if (!tud_hid_n_ready(USB_ITF_VENDOR)) return;
     uint8_t buf[MCU_REPORT_SIZE];

@@ -32,6 +32,8 @@ void usb_link_send_kline(uint8_t ecu, const uint8_t *data, uint8_t len, uint32_t
 
 // Media key (HID consumer usage, e.g. 0xE9 volume up). 0 = released.
 void usb_link_consumer_key(uint16_t usage);
+// True once the last consumer report has been handed to the host.
+bool usb_link_consumer_idle(void);
 
 // Implemented by the application.
 void app_on_host_set(uint32_t prop, int32_t v0, int32_t v1);
