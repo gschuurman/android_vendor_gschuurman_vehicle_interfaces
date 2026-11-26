@@ -18,6 +18,8 @@ public final class Vhal {
     public static final int KLINE_MODE = 0x21400611;
     public static final int KLINE_CMD = 0x21400612;
     public static final int MCU_BATTERY_MV = 0x21400600;
+    /** INT32 0/1: VHAL auto brightness from the MCU light sensor. */
+    public static final int VENDOR_AUTO_BRIGHTNESS = 0x21400700;
 
     public static final int KLINE_ST_OFF = 0;
     public static final int KLINE_ST_WAKING = 1;
