@@ -146,6 +146,7 @@ public class MainActivity extends Activity {
     // Android view
     private Row mIgnition, mGear, mParkingBrake, mNight, mSpeed;
     // Display / audio
+    private Row mButton;
     private Row mScreen, mLux, mAmpMode, mAmpOn, mMute, mOffDelay;
     // GNSS
     private Row mMcuGnssPower, mMcuNmea, mMcuFix;
@@ -227,6 +228,23 @@ public class MainActivity extends Activity {
         statusBit(flags, 1 << 12, true, "Board hot");
     }
 
+    /** The button the low lines mean (same table as mcu/firmware/src/btn_decode.c). Lines: S=1 U=2 D=4 M=8. */
+    private static String buttonName(int lines) {
+        switch (lines) {
+            case 0: return "none";
+            case 1: return "Screen";
+            case 2: return "Vol+";
+            case 4: return "Vol-";
+            case 8: return "Mute";
+            case 1 | 4: return "Home (S+D)";
+            case 4 | 8: return "Prev (D+M)";
+            case 2 | 4: return "Play (U+D)";
+            case 2 | 8: return "Next (U+M)";
+            case 1 | 2: return "Voice (S+U)";
+            default: return "invalid (" + Integer.bitCount(lines) + " lines)";
+        }
+    }
+
     private void buildCarColumn(LinearLayout col) {
         LinearLayout inputs = section(col, R.string.section_inputs);
         inputBit(inputs, 1 << 0, "ACC (ignition)");
@@ -235,10 +253,12 @@ public class MainActivity extends Activity {
         inputBit(inputs, 1 << 3, "Handbrake wire");
         inputBit(inputs, 1 << 4, "VIM3 3.3 V rail");
         inputBit(inputs, 1 << 5, "Service jumper JP1");
-        inputBit(inputs, 1 << 8, "Screen button");
-        inputBit(inputs, 1 << 9, "Volume up button");
-        inputBit(inputs, 1 << 10, "Volume down button");
-        inputBit(inputs, 1 << 11, "Mute button");
+        // Button bar v4: four lines on J12; combos pull two of them low.
+        inputBit(inputs, 1 << 8, "Line S low (J12.1)");
+        inputBit(inputs, 1 << 9, "Line U low (J12.2)");
+        inputBit(inputs, 1 << 10, "Line D low (J12.3)");
+        inputBit(inputs, 1 << 11, "Line M low (J12.4)");
+        mButton = new Row(inputs, "Button", true);
 
         LinearLayout android = section(col, R.string.section_android);
         mIgnition = new Row(android, "Ignition", true);
@@ -395,6 +415,13 @@ public class MainActivity extends Activity {
             if (inputs == null) { b.row.set(null, Dot.OFF); continue; }
             boolean on = (inputs & b.mask) != 0;
             b.row.set(on ? "on" : "off", on ? Dot.OK : Dot.OFF);
+        }
+
+        if (inputs == null) {
+            mButton.set(null, Dot.OFF);
+        } else {
+            String name = buttonName((inputs >> 8) & 0xF);
+            mButton.set(name, name.equals("none") ? Dot.OFF : name.startsWith("invalid") ? Dot.FAULT : Dot.OK);
         }
 
         // Android view
