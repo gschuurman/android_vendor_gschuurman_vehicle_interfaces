@@ -161,11 +161,9 @@ class SchuurmanVehicleHardware : public IVehicleHardware {
     uint64_t mMemsGaps GUARDED_BY(mMemsMutex) = 0;
     int mMemsLastSeq GUARDED_BY(mMemsMutex) = -1;
 
-    // Auto brightness from the MCU's BH1750 (MCU_PROP_LUX). Off by default; Android's "Adaptive
-    // brightness" switch sets it through VENDOR_AUTO_BRIGHTNESS (CarStatus BrightnessModeBridge),
-    // kept in persist.vendor.vehicle.auto_brightness. Only active while the sensor reports a value;
-    // without it (lux -1) the brightness Android sets applies. mManualBrightness is that last
-    // Android value.
+    // Auto brightness from the MCU's BH1750 (MCU_PROP_LUX). Enabled by default and kept in
+    // persist.vendor.vehicle.auto_brightness, but only active while the sensor reports a value; without
+    // it (lux -1) the brightness Android sets applies. mManualBrightness is that last Android value.
     std::atomic<bool> mAutoBrightnessEnabled;
     std::atomic<int> mAutoTargetBrightness;  // -1 = auto not driving the backlight
     std::atomic<int32_t> mManualBrightness;

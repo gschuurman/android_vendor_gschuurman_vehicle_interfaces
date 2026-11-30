@@ -54,10 +54,7 @@ using ::aidl::android::hardware::automotive::vehicle::VehiclePropertyAccess;
 using ::aidl::android::hardware::automotive::vehicle::VehiclePropertyChangeMode;
 using ::aidl::android::hardware::automotive::vehicle::VehicleSeatOccupancyState;
 
-// VENDOR | GLOBAL | INT32, 0/1: auto brightness from the MCU's light sensor. Android's "Adaptive
-// brightness" switch drives it (CarStatus BrightnessModeBridge). The old id 0x12000001 had no
-// group/type bits, so CarService never exposed it.
-static const int32_t VENDOR_AUTO_BRIGHTNESS = 0x21400700;
+static const int32_t VENDOR_AUTO_BRIGHTNESS = 0x12000001;
 static const int32_t VENDOR_SCREEN_POWER = MCU_PROP_SCREEN_POWER;  // 0x21400555
 // VENDOR | GLOBAL | STRING: MCU firmware version and build, read-only.
 static const int32_t VENDOR_MCU_FW_VERSION = 0x2110060D;
@@ -196,7 +193,7 @@ SchuurmanVehicleHardware::SchuurmanVehicleHardware()
       mFuelVolumeUnits(android::base::GetIntProperty(kFuelVolumeUnitsProp,
               static_cast<int32_t>(VehicleUnit::LITER))),
       mShuttingDown(false),
-      mAutoBrightnessEnabled(android::base::GetBoolProperty(kAutoBrightnessProp, false)),
+      mAutoBrightnessEnabled(android::base::GetBoolProperty(kAutoBrightnessProp, true)),
       mAutoTargetBrightness(-1),
       mManualBrightness(50),
       mDisplayThreadRunning(false),

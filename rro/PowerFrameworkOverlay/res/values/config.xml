@@ -2,8 +2,4 @@
 <resources>
     <integer name="config_shortPressOnPowerBehavior">1</integer>
     <integer name="config_longPressOnPowerBehavior">3</integer>
-    <!-- Shows the "Adaptive brightness" switch in Settings. There is no Android light sensor: the
-         switch drives the VHAL's auto brightness from the MCU's BH1750 (CarStatus
-         BrightnessModeBridge -> VENDOR_AUTO_BRIGHTNESS). -->
-    <bool name="config_automatic_brightness_available">true</bool>
 </resources>
