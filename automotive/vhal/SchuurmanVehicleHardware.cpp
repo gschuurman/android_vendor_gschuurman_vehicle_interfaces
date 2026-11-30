@@ -621,6 +621,15 @@ void SchuurmanVehicleHardware::onMcuProps(const std::vector<mcu_prop_t>& props, 
                 updateParkingBrake(snapshot);
                 break;
             }
+            case MCU_PROP_HW_KEY:
+                // A key event from the button bar, not state: a snapshot replay must not press it
+                // again. v0 = Android keycode, v1 = 0 down / 1 up (VehicleHwKeyInputAction).
+                if (!snapshot) {
+                    LOG(DEBUG) << "HW key " << p.v0 << (p.v1 ? " up" : " down");
+                    emitInts(static_cast<int32_t>(VehicleProperty::HW_KEY_INPUT),
+                             {p.v1 ? 1 : 0, p.v0, 0 /* VehicleDisplay::MAIN */});
+                }
+                continue;
             default:
                 break;
         }
@@ -1198,6 +1207,16 @@ std::vector<VehiclePropConfig> SchuurmanVehicleHardware::getAllPropertyConfigs()
         VehiclePropConfig c;
         c.prop = static_cast<int32_t>(VehicleProperty::AP_POWER_STATE_REPORT);
         c.access = VehiclePropertyAccess::READ_WRITE;
+        c.changeMode = VehiclePropertyChangeMode::ON_CHANGE;
+        c.areaConfigs = {{.areaId = GLOBAL_AREA_ID}};
+        configs.push_back(c);
+    }
+
+    // Button bar keys (Home, Voice, volume, media): CarInputService subscribes to this.
+    {
+        VehiclePropConfig c;
+        c.prop = static_cast<int32_t>(VehicleProperty::HW_KEY_INPUT);
+        c.access = VehiclePropertyAccess::READ;
         c.changeMode = VehiclePropertyChangeMode::ON_CHANGE;
         c.areaConfigs = {{.areaId = GLOBAL_AREA_ID}};
         configs.push_back(c);

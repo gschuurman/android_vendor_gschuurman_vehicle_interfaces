@@ -22,14 +22,16 @@ Not yet run on hardware: the rev 0.6 boards are on order.
   (`ln(1+lux)/ln(1+100000)`, min 4 %, 30 % without sensor) and keeps the backlight off until the
   first lux sample is in (~200 ms after MCU start, before the VIM3 bootloader draws anything). The
   VHAL no longer pushes a default brightness before Android has set one.
-- **Buttons (0.2.9, button bar v4).** Nine buttons on four lines (S U D M); five are diode-coded
-  combos. `btn_decode.c` collects the low lines for 25 ms and reports one button until all lines are
-  up (three lines = invalid, ignored). Vol+/Vol-/Mute/Home/Prev/Play/Next/Voice are HID consumer
-  usages (interface 1), which Android maps through `Vendor_2e8a_Product_ca50.kl` in the device repo.
-  Screen (S alone) stays an MCU action: toggle the backlight and report `MCU_PROP_SCREEN_POWER`.
-  Verified on hardware 2026-11-30: U, D, M and the combos U+D, D+M, U+M, one key-down/key-up per
-  press. Not verified: everything on line S (Screen, Home, Voice) - line S never went low on the
-  bar in use (hardware fault suspected).
+- **Buttons (0.2.9 decoder, 0.2.11 key path).** Nine buttons on four lines (S U D M); five are
+  diode-coded combos. `btn_decode.c` collects the low lines for 25 ms and reports one button until
+  all lines are up (three lines = invalid, ignored). Screen (S alone) stays an MCU action: toggle the
+  backlight and report `MCU_PROP_SCREEN_POWER`. Every other button is sent to the VHAL as
+  `MCU_PROP_HW_KEY` (v0 = Android keycode, v1 = 0 down / 1 up), which the VHAL emits as
+  `HW_KEY_INPUT` for CarInputService (Vol+ 24, Vol- 25, Mute 164, Home 3, Prev 88, Play 85,
+  Next 87, Voice 231). Held volume keys repeat their down (400 ms, then every 100 ms); the key-up
+  waits until the down has left the queue. The HID consumer interface is still enumerated but sends
+  nothing. Verified over HID on 2026-11-30 (0.2.9): U, D, M and U+D, D+M, U+M, one down/up per
+  press. The HW_KEY path and line S (Screen, Home, Voice) are not verified on hardware yet.
 - **Audio.** DAC soft mute (XSMT) and the amp remote output (ISO A3), sequenced against pops: DACs
   unmute only while the VHAL link is up and the VHAL has released `MCU_PROP_AUDIO_MUTE` (host
   mute), the amp follows 0.5 s later and goes off first. The host mute starts set and is set again

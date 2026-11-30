@@ -48,5 +48,8 @@ void btn_dec_init(btn_dec_t *d);
 btn_ev_t btn_dec_step(btn_dec_t *d, uint8_t lines, uint32_t now_ms);
 // The button a set of low lines means (BTN_NONE for an invalid pattern such as 3 lines).
 btn_t btn_decode(uint8_t lines);
+// Android keycode of a button. All buttons except Screen reach Android as VHAL HW_KEY_INPUT
+// (MCU_PROP_HW_KEY); 0 for Screen, which the MCU handles itself.
+uint16_t btn_hw_keycode(btn_t b);
 // HID consumer-control usage for a button (0 for the screen button, which the MCU handles).
 uint16_t btn_consumer_usage(btn_t b);

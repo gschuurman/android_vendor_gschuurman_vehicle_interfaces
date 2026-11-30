@@ -26,7 +26,7 @@
 
 #define FW_MAJOR 0
 #define FW_MINOR 2
-#define FW_PATCH 10
+#define FW_PATCH 11
 
 #define BL_PWM_HZ 32768u        // same period (30518 ns) the VHAL used on the VIM3 PWM
 #define LOW_BATT_MV 12200       // shut down from suspend below this (~50% charge at rest: the car must still start)...
@@ -860,11 +860,34 @@ void app_on_bootsel_request(void) { bootsel_requested = true; }
 // ---------------------------------------------------------------- buttons
 
 static btn_dec_t btn_dec;
-static bool btn_tap_release;  // key-up owed after a short tap
 
 // Button bar v4: single buttons plus diode-coded two-line combos (src/btn_decode.h).
-// Media keys go out as HID consumer keys while held (Android repeats held keys itself);
-// the screen button toggles the backlight here and tells the VHAL.
+// Every button except Screen goes to the VHAL as a key event (MCU_PROP_HW_KEY, becomes
+// HW_KEY_INPUT for CarInputService); the HID consumer interface is no longer used. The Screen
+// button toggles the backlight here and tells the VHAL.
+// A key-up is only sent once the key-down has left the queue (the queue keeps one value per
+// property, so a tap shorter than a poll would otherwise lose its down). Held volume keys repeat
+// their down; CarService counts the repeats.
+#define KEY_REPEAT_DELAY_MS 400u
+#define KEY_REPEAT_MS 100u
+#define KEY_UP 1
+static uint16_t key_down_code;       // key currently held (0 = none)
+static uint16_t key_up_pending;      // key-up still owed
+static uint32_t key_repeat_at;
+
+static bool key_repeats(uint16_t code) { return code == 24 || code == 25; }  // volume
+
+static void keys_task(void) {
+    if (usb_link_prop_pending(MCU_PROP_HW_KEY)) return;
+    if (key_up_pending) {
+        usb_link_send_prop(MCU_PROP_HW_KEY, key_up_pending, KEY_UP);
+        key_up_pending = 0;
+    } else if (key_down_code && key_repeats(key_down_code) && (int32_t)(now_ms - key_repeat_at) >= 0) {
+        usb_link_send_prop(MCU_PROP_HW_KEY, key_down_code, 0);
+        key_repeat_at = now_ms + KEY_REPEAT_MS;
+    }
+}
+
 static void buttons(void) {
     uint8_t lines = (inputs[IN_BTN_SCREEN].stable ? BTN_LINE_S : 0) |
                     (inputs[IN_BTN_VOLUP].stable ? BTN_LINE_U : 0) |
@@ -877,17 +900,20 @@ static void buttons(void) {
             usb_link_send_prop(MCU_PROP_SCREEN_POWER, screen_on, 0);
         }
     } else if (ev.press != BTN_NONE) {
-        usb_link_consumer_key(btn_consumer_usage(ev.press));
+        uint16_t code = btn_hw_keycode(ev.press);
+        if (key_up_pending) {  // previous up not out yet: send it first, drop nothing
+            usb_link_send_prop(MCU_PROP_HW_KEY, key_up_pending, KEY_UP);
+            key_up_pending = 0;
+        }
+        usb_link_send_prop(MCU_PROP_HW_KEY, code, 0);
+        key_down_code = code;
+        key_repeat_at = now_ms + KEY_REPEAT_DELAY_MS;
     }
     if (ev.release != BTN_NONE && ev.release != BTN_SCREEN) {
-        if (ev.press == ev.release) {
-            // Tap shorter than the settle time: usb_link keeps only the latest consumer
-            // value, so send the key-up once the key-down report has gone out.
-            btn_tap_release = true;
-        } else {
-            usb_link_consumer_key(0);
-        }
+        key_up_pending = btn_hw_keycode(ev.release);
+        key_down_code = 0;
     }
+    keys_task();
 }
 
 // ---------------------------------------------------------------- main
@@ -933,10 +959,6 @@ int main(void) {
         usb_link_task(now_ms);
 
         for (int i = 0; i < IN_COUNT; i++) din_update(&inputs[i], now_ms);
-        if (btn_tap_release && usb_link_consumer_idle()) {
-            btn_tap_release = false;
-            usb_link_consumer_key(0);
-        }
         buttons();
         measure();
         lux_task();

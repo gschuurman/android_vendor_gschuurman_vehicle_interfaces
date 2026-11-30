@@ -69,3 +69,17 @@ btn_ev_t btn_dec_step(btn_dec_t *d, uint8_t lines, uint32_t now_ms) {
     }
     return ev;
 }
+
+uint16_t btn_hw_keycode(btn_t b) {
+    switch (b) {
+    case BTN_VOLUP: return 24;   // KEYCODE_VOLUME_UP
+    case BTN_VOLDN: return 25;   // KEYCODE_VOLUME_DOWN
+    case BTN_MUTE: return 164;   // KEYCODE_VOLUME_MUTE
+    case BTN_HOME: return 3;     // KEYCODE_HOME
+    case BTN_PREV: return 88;    // KEYCODE_MEDIA_PREVIOUS
+    case BTN_PLAY: return 85;    // KEYCODE_MEDIA_PLAY_PAUSE
+    case BTN_NEXT: return 87;    // KEYCODE_MEDIA_NEXT
+    case BTN_VOICE: return 231;  // KEYCODE_VOICE_ASSIST
+    default: return 0;           // screen button (handled in the MCU) and invalid patterns
+    }
+}

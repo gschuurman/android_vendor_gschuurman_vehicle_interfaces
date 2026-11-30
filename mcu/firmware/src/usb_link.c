@@ -128,6 +128,12 @@ void usb_link_consumer_key(uint16_t usage) {
 
 bool usb_link_consumer_idle(void) { return !consumer_dirty; }
 
+bool usb_link_prop_pending(uint32_t prop) {
+    for (int i = 0; i < queue_n; i++)
+        if (queue[i].p.prop == prop) return true;
+    return false;
+}
+
 static void send_vendor(void) {
     if (!tud_hid_n_ready(USB_ITF_VENDOR)) return;
     uint8_t buf[MCU_REPORT_SIZE];

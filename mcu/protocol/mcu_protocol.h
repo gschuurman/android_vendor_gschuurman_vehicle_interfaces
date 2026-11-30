@@ -149,6 +149,9 @@ typedef struct __attribute__((packed)) {
 #define MCU_PROP_KLINE_STATE     0x21410610
 #define MCU_PROP_KLINE_MODE      0x21400611  // RW: 0 off, 1 auto (default: poll while ACC is on)
 #define MCU_PROP_KLINE_CMD       0x21400612  // W: MCU_KLINE_CMD_*
+// MCU -> host key EVENT (not state, never part of a snapshot): v0 = Android KeyEvent keycode,
+// v1 = 0 down / 1 up. The VHAL turns it into HW_KEY_INPUT for CarInputService (Home, Voice).
+#define MCU_PROP_HW_KEY          0x21410613
 
 #define MCU_PROP_IS_FLOAT(p) (((p) & 0x00FF0000u) == 0x00600000u)
 

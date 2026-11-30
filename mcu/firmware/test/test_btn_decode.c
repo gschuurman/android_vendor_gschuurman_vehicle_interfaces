@@ -73,6 +73,11 @@ int main(void) {
     assert(e.press == BTN_SCREEN);
 
     assert(btn_consumer_usage(BTN_SCREEN) == 0);
+    assert(btn_hw_keycode(BTN_SCREEN) == 0 && btn_hw_keycode(BTN_NONE) == 0);
+    assert(btn_hw_keycode(BTN_VOLUP) == 24 && btn_hw_keycode(BTN_VOLDN) == 25);
+    assert(btn_hw_keycode(BTN_MUTE) == 164 && btn_hw_keycode(BTN_HOME) == 3);
+    assert(btn_hw_keycode(BTN_PREV) == 88 && btn_hw_keycode(BTN_PLAY) == 85);
+    assert(btn_hw_keycode(BTN_NEXT) == 87 && btn_hw_keycode(BTN_VOICE) == 231);
     assert(btn_consumer_usage(BTN_HOME) == 0x0223);
     printf("test_btn_decode: OK\n");
     return 0;
