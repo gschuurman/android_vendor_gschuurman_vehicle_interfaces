@@ -18,8 +18,14 @@ Not yet run on hardware: the rev 0.6 boards are on order.
   `PARKING_BRAKE_ON`, falling back to GNSS speed while the wire has never been seen engaged.
 - **Display.** Backlight enable and PWM (inverted, 32.768 kHz as before); brightness and screen power
   come from the VHAL. The screen button toggles the backlight directly and reports it.
-- **Media keys.** Volume up/down and mute buttons are a standard USB HID consumer-control interface, so
-  Android handles them as normal keys.
+- **Buttons (0.2.9, button bar v4).** Nine buttons on four lines (S U D M); five are diode-coded
+  combos. `btn_decode.c` collects the low lines for 25 ms and reports one button until all lines are
+  up (three lines = invalid, ignored). Vol+/Vol-/Mute/Home/Prev/Play/Next/Voice are HID consumer
+  usages (interface 1), which Android maps through `Vendor_2e8a_Product_ca50.kl` in the device repo.
+  Screen (S alone) stays an MCU action: toggle the backlight and report `MCU_PROP_SCREEN_POWER`.
+  Verified on hardware 2026-11-30: U, D, M and the combos U+D, D+M, U+M, one key-down/key-up per
+  press. Not verified: everything on line S (Screen, Home, Voice) - line S never went low on the
+  bar in use (hardware fault suspected).
 - **Audio.** DAC soft mute (XSMT) and the amp remote output (ISO A3), sequenced against pops: DACs
   unmute only while the VHAL link is up and the VHAL has released `MCU_PROP_AUDIO_MUTE` (host
   mute), the amp follows 0.5 s later and goes off first. The host mute starts set and is set again
