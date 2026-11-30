@@ -13,7 +13,7 @@ void pwr_default_config(pwr_config_t *c) {
     c->key_short_ms = 150;
     // bl301 (deep suspend) checks that GPIOAO_7 is still low when its poll task runs: 150 ms
     // presses were missed on the car board 2026-11-20, the VIM3 power button (longer) worked.
-    c->key_deep_wake_ms = 500;
+    c->key_deep_wake_ms = 300;
     c->key_on_ms = 1000;
     c->sbc_off_confirm_ms = 2000;
     c->prep_timeout_ms = 5u * 60u * 1000u;

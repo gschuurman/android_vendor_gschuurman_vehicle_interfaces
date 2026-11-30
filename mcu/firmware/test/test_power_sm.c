@@ -259,7 +259,7 @@ static void test_deep_sleep_rail_off_resume(void) {
     in.acc = true;
     run(100);
     assert(sm.state == MCU_PWR_WAKING && presses == p + 1);
-    assert(last_press_ms == 500);  // long enough for bl301's slow key poll
+    assert(last_press_ms == 300);  // long enough for bl301's slow key poll
     run(3000);  // rail low for longer than sbc_off_confirm_ms while resuming
     assert(sm.state == MCU_PWR_WAKING && power);
     in.sbc_on = true;
@@ -396,11 +396,11 @@ static void test_deep_sleep_rail_stays_long_presses(void) {
     uint32_t p = presses;
     in.acc = true;
     run(100);
-    assert(sm.state == MCU_PWR_WAKING && presses == p + 1 && last_press_ms == 500);
+    assert(sm.state == MCU_PWR_WAKING && presses == p + 1 && last_press_ms == 300);
     run(15100);
-    assert(presses == p + 2 && last_press_ms == 500);
+    assert(presses == p + 2 && last_press_ms == 300);
     run(15000);
-    assert(presses == p + 3 && last_press_ms == 500);
+    assert(presses == p + 3 && last_press_ms == 300);
     in.usb_suspended = false;
     in.link_up = true;
     report(REP_DEEP_SLEEP_EXIT);
