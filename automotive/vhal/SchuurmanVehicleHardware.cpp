@@ -54,7 +54,6 @@ using ::aidl::android::hardware::automotive::vehicle::VehiclePropertyAccess;
 using ::aidl::android::hardware::automotive::vehicle::VehiclePropertyChangeMode;
 using ::aidl::android::hardware::automotive::vehicle::VehicleSeatOccupancyState;
 
-static const int32_t VENDOR_AUTO_BRIGHTNESS = 0x12000001;
 static const int32_t VENDOR_SCREEN_POWER = MCU_PROP_SCREEN_POWER;  // 0x21400555
 // VENDOR | GLOBAL | STRING: MCU firmware version and build, read-only.
 static const int32_t VENDOR_MCU_FW_VERSION = 0x2110060D;
@@ -156,8 +155,6 @@ static constexpr char kKlineModeProp[] = "persist.vendor.vehicle.kline_mode";
 static constexpr int kMcuFwLongSleep = 200;  // 0.2.0
 static constexpr int32_t kOffDelayLongS = 3600;  // 1 h (2026-11-20: ~2.3 W in deep, a stop costs ~0.2 Ah)
 static constexpr int32_t kOffDelayShortS = 15 * 60;
-static constexpr char kLuxMaxProp[] = "ro.vendor.vehicle.lux_max";
-static constexpr char kAutoBrightnessProp[] = "persist.vendor.vehicle.auto_brightness";
 // GNSS PPS edge for the GNSS HAL: "<CLOCK_BOOTTIME ns of the edge>,<pulse count>".
 static constexpr char kGnssPpsProp[] = "vendor.vehicle.gnss_pps";
 // Set by the audio HAL while the primary output PCM runs (DACs clocked).
@@ -193,9 +190,6 @@ SchuurmanVehicleHardware::SchuurmanVehicleHardware()
       mFuelVolumeUnits(android::base::GetIntProperty(kFuelVolumeUnitsProp,
               static_cast<int32_t>(VehicleUnit::LITER))),
       mShuttingDown(false),
-      mAutoBrightnessEnabled(android::base::GetBoolProperty(kAutoBrightnessProp, true)),
-      mAutoTargetBrightness(-1),
-      mManualBrightness(50),
       mDisplayThreadRunning(false),
       mTouchWakeThreadRunning(false),
       mTapToWakeSuppressed(false),
@@ -298,8 +292,6 @@ void SchuurmanVehicleHardware::emitInitialStatesLocked() {
                 GLOBAL_AREA_ID, mNightMode.load());
     addIntEvent(static_cast<int32_t>(VehicleProperty::DISPLAY_BRIGHTNESS),
                 GLOBAL_AREA_ID, mCurrentBrightness.load());
-    addIntEvent(VENDOR_AUTO_BRIGHTNESS, GLOBAL_AREA_ID,
-                mAutoBrightnessEnabled.load() ? 1 : 0);
     addIntEvent(VENDOR_SCREEN_POWER, GLOBAL_AREA_ID,
                 mScreenOn.load() ? 1 : 0);
     addIntEvent(static_cast<int32_t>(VehicleProperty::SEAT_OCCUPANCY),
@@ -670,9 +662,6 @@ void SchuurmanVehicleHardware::updateParkingBrake(bool force) {
 }
 
 void SchuurmanVehicleHardware::housekeepingLoop() {
-    double ema = -1.0;
-    const double alpha = 0.25;
-    const int maxLux = android::base::GetIntProperty(kLuxMaxProp, 100000);
     int settingsTick = 0;
 
     while (!mShuttingDown.load()) {
@@ -696,51 +685,10 @@ void SchuurmanVehicleHardware::housekeepingLoop() {
             settingsTick = 0;
             syncPersistedMcuSettings();
         }
-
-        // Auto brightness from the MCU's light sensor (it probes for a BH1750 every 5 s, so a sensor
-        // connected later takes over by itself).
-        int raw = mLux.load();
-        if (raw < 0) {
-            if (mAutoTargetBrightness.load() >= 0) {
-                LOG(INFO) << "Light sensor gone, back to the manual brightness";
-                restoreManualBrightness();
-            }
-            ema = -1.0;
-            continue;
-        }
-        ema = ema < 0 ? raw : alpha * raw + (1.0 - alpha) * ema;
-        double percent = (log(1.0 + ema) / log(1.0 + std::max(1, maxLux))) * 100.0;
-        int intPercent = static_cast<int>(std::clamp(percent, 0.0, 100.0) + 0.5);
-        if (intPercent < 1) intPercent = 1;  // 0 % on this panel is still lit, keep it usable
-
-        if (mAutoBrightnessEnabled.load()) {
-            int last = mAutoTargetBrightness.load();
-            if (last < 0 || std::abs(intPercent - last) >= 2) {
-                if (last < 0) LOG(INFO) << "Auto brightness from the light sensor: " << raw << " lux";
-                mAutoTargetBrightness.store(intPercent);
-                if (mScreenOn.load()) {
-                    mLastNonZeroBrightness.store(intPercent);
-                    sendBrightness(intPercent);
-                    mCurrentBrightness.store(intPercent);
-                    publishCurrentBrightness();
-                }
-            }
-        }
     }
 }
 
 // ---------------------------------------------------------------- display
-
-void SchuurmanVehicleHardware::restoreManualBrightness() {
-    mAutoTargetBrightness.store(-1);
-    const int manual = mManualBrightness.load();
-    mLastNonZeroBrightness.store(manual);
-    if (mScreenOn.load()) {
-        sendBrightness(manual);
-        mCurrentBrightness.store(manual);
-        publishCurrentBrightness();
-    }
-}
 
 void SchuurmanVehicleHardware::sendBrightness(int percentage) {
     percentage = std::clamp(percentage, 0, 100);
@@ -913,39 +861,21 @@ StatusCode SchuurmanVehicleHardware::setValueInternal(
     if (request.prop == static_cast<int32_t>(VehicleProperty::DISPLAY_BRIGHTNESS)) {
         if (!request.value.int32Values.empty()) {
             int brightness = std::clamp(request.value.int32Values[0], 0, 100);
-            if (brightness > 0) mManualBrightness.store(brightness);
-
-            if (!autoBrightnessActive()) {
-                if (brightness > 0) {
-                    mLastNonZeroBrightness.store(brightness);
-                }
-                mCurrentBrightness.store(brightness);
-
-                if (mScreenOn.load()) {
-                    sendBrightness(brightness);
-                }
-
-                publishCurrentBrightness();
-            } else {
-                LOG(INFO) << "Brightness " << brightness << " kept for later: auto brightness is active";
+            if (brightness > 0) {
+                mLastNonZeroBrightness.store(brightness);
             }
+            mCurrentBrightness.store(brightness);
+
+            if (mScreenOn.load()) {
+                sendBrightness(brightness);
+            }
+
+            publishCurrentBrightness();
         }
     } else if (request.prop == VENDOR_SCREEN_POWER) {
         if (!request.value.int32Values.empty()) {
             const bool on = (request.value.int32Values[0] == 1);
             applyScreenPower(on, true);
-        }
-    } else if (request.prop == VENDOR_AUTO_BRIGHTNESS) {
-        if (!request.value.int32Values.empty()) {
-            const bool enable = request.value.int32Values[0] == 1;
-            mAutoBrightnessEnabled.store(enable);
-            android::base::SetProperty(kAutoBrightnessProp, enable ? "1" : "0");
-            if (mAutoTargetBrightness.load() >= 0 || !enable) restoreManualBrightness();
-
-            VehiclePropValue v = request;
-            v.areaId = GLOBAL_AREA_ID;
-            v.timestamp = elapsedRealtimeNano();
-            emitPropChange(v);
         }
     } else if (request.prop ==
                static_cast<int32_t>(VehicleProperty::AP_POWER_STATE_REPORT)) {
@@ -1077,10 +1007,6 @@ StatusCode SchuurmanVehicleHardware::getValueInternal(
             break;
     }
 
-    if (request.prop == VENDOR_AUTO_BRIGHTNESS) {
-        response->value.int32Values = {mAutoBrightnessEnabled.load() ? 1 : 0};
-        return StatusCode::OK;
-    }
     if (request.prop == VENDOR_SCREEN_POWER) {
         response->value.int32Values = {mScreenOn.load() ? 1 : 0};
         return StatusCode::OK;
@@ -1209,7 +1135,6 @@ std::vector<VehiclePropConfig> SchuurmanVehicleHardware::getAllPropertyConfigs()
                 VehiclePropertyAccess::READ, 0, 1);
     addOnChange(static_cast<int32_t>(VehicleProperty::DISPLAY_BRIGHTNESS),
                 VehiclePropertyAccess::READ_WRITE, 0, 100);
-    addOnChange(VENDOR_AUTO_BRIGHTNESS, VehiclePropertyAccess::READ_WRITE, 0, 1);
     addOnChange(VENDOR_SCREEN_POWER, VehiclePropertyAccess::READ_WRITE, 0, 1);
 
     // POWER_POLICY_GROUP_REQ and POWER_POLICY_REQ are VHAL → CarPowerPolicyService.
@@ -1391,11 +1316,7 @@ DumpResult SchuurmanVehicleHardware::dump(const std::vector<std::string>&) {
             mCurrentGear.load(), mIgnitionState.load(), mParkingBrakeOn.load(),
             mHandbrakeRaw.load() ? "on" : "off", mHandbrakeSeen.load() ? 1 : 0, mNightMode.load(),
             mSpeed.load(), mLux.load());
-    out += android::base::StringPrintf("  auto brightness %s (%s), target %d, manual %d, current %d\n",
-                                       mAutoBrightnessEnabled.load() ? "on" : "off",
-                                       autoBrightnessActive() ? "active" : "no light sensor",
-                                       mAutoTargetBrightness.load(), mManualBrightness.load(),
-                                       mCurrentBrightness.load());
+    out += android::base::StringPrintf("  brightness %d (set by Android)\n", mCurrentBrightness.load());
     {
         std::lock_guard<std::mutex> lk(mMemsMutex);
         out += android::base::StringPrintf(

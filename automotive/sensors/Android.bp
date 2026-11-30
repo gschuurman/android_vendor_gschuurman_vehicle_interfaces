@@ -1,0 +1,41 @@
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// ISensors/default for the VIM3 head unit: one TYPE_LIGHT sensor, the BH1750 on the peripheral
+// board, whose lux arrives as a VHAL vendor property. Event/FMQ/wake-lock plumbing is the AOSP
+// reference implementation (hardware/interfaces/sensors/aidl/default).
+cc_binary {
+    name: "android.hardware.sensors-service.vim3",
+    vendor: true,
+    relative_install_path: "hw",
+    init_rc: ["android.hardware.sensors-service.vim3.rc"],
+    vintf_fragments: ["android.hardware.sensors-service.vim3.xml"],
+    defaults: ["vhalclient_defaults"],
+    srcs: [
+        "main.cpp",
+        "Sensors.cpp",
+        "Sensor.cpp",
+        "McuLightSensor.cpp",
+    ],
+    local_include_dirs: ["include"],
+    shared_libs: [
+        "libbase",
+        "libbinder_ndk",
+        "libcutils",
+        "libfmq",
+        "liblog",
+        "libpower",
+        "libutils",
+        "android.hardware.sensors-V3-ndk",
+        "android.hardware.common-V2-ndk",
+        "android.hardware.common.fmq-V1-ndk",
+        "android.hardware.automotive.vehicle-V4-ndk",
+    ],
+    static_libs: [
+        "libvhalclient",
+        "VehicleHalUtils",
+        "android.system.suspend-V1-ndk",
+    ],
+    cflags: ["-Wno-unused-parameter"],
+}

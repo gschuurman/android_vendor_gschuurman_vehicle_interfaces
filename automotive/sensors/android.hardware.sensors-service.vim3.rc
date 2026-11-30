@@ -1,0 +1,6 @@
+service vendor.sensors-vim3 /vendor/bin/hw/android.hardware.sensors-service.vim3
+    class hal
+    user system
+    group system
+    rlimit rtprio 10 10
+    capabilities BLOCK_SUSPEND
