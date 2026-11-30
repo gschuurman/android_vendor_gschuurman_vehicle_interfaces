@@ -376,15 +376,20 @@ void SchuurmanVehicleHardware::syncPersistedMcuSettings() {
 }
 
 void SchuurmanVehicleHardware::pushSettingsToMcu() {
-    int brightness = mLastNonZeroBrightness.load();
-    if (brightness <= 0) brightness = 50;
-    std::vector<mcu_prop_t> props = {
-            {MCU_PROP_DISPLAY_BRIGHTNESS, brightness, 0},
+    // The brightness is only pushed once Android has set one: until then the MCU keeps the value it
+    // derived from the light sensor at boot (a default here would blind the driver at night).
+    std::vector<mcu_prop_t> props;
+    if (mBrightnessSetByAndroid.load()) {
+        int brightness = mLastNonZeroBrightness.load();
+        if (brightness <= 0) brightness = 50;
+        props.push_back({MCU_PROP_DISPLAY_BRIGHTNESS, brightness, 0});
+    }
+    props.insert(props.end(), {
             {MCU_PROP_AMP_MODE, android::base::GetIntProperty(kAmpModeProp, 2, 0, 2), 0},
             {MCU_PROP_OFF_DELAY_S, offDelayForMcu(), 0},
             {MCU_PROP_SUSPEND_SAVE, android::base::GetIntProperty(kSuspendSaveProp, 0, 0, 3), 0},
             {MCU_PROP_KLINE_MODE, android::base::GetIntProperty(kKlineModeProp, 1, 0, 1), 0},
-    };
+    });
     // In the first batch after the link comes up: the MCU unmutes the DACs as soon as it
     // sees the link and switches the amp on 500 ms later, so a later write could be late.
     std::string why;
@@ -719,7 +724,8 @@ void SchuurmanVehicleHardware::applyScreenPower(bool on, bool restoreBrightness)
         if (restoreBrightness || mCurrentBrightness.load() <= 0) {
             mCurrentBrightness.store(restore);
         }
-        sendBrightness(mCurrentBrightness.load());
+        // Before Android has set a brightness the MCU keeps its light-sensor derived one.
+        if (mBrightnessSetByAndroid.load()) sendBrightness(mCurrentBrightness.load());
         mMcu.set(MCU_PROP_SCREEN_POWER, 1);
 
         mScreenOn.store(true);
@@ -861,6 +867,7 @@ StatusCode SchuurmanVehicleHardware::setValueInternal(
     if (request.prop == static_cast<int32_t>(VehicleProperty::DISPLAY_BRIGHTNESS)) {
         if (!request.value.int32Values.empty()) {
             int brightness = std::clamp(request.value.int32Values[0], 0, 100);
+            mBrightnessSetByAndroid.store(true);
             if (brightness > 0) {
                 mLastNonZeroBrightness.store(brightness);
             }

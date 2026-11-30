@@ -26,7 +26,7 @@
 
 #define FW_MAJOR 0
 #define FW_MINOR 2
-#define FW_PATCH 9
+#define FW_PATCH 10
 
 #define BL_PWM_HZ 32768u        // same period (30518 ns) the VHAL used on the VIM3 PWM
 #define LOW_BATT_MV 12200       // shut down from suspend below this (~50% charge at rest: the car must still start)...
@@ -119,6 +119,12 @@ static bool en_pullup;        // R72 fitted as a pull-up: VIM3 supply survives M
 
 // Host-controlled settings
 static int32_t brightness = 50;     // 0..100
+// Boot brightness: until Android has set one the MCU derives it from the light sensor so the
+// panel never blinds the driver in the dark (bootloader, boot animation). The backlight stays off
+// until the first lux sample is in (or the sensor turned out to be absent).
+#define BRIGHTNESS_NO_SENSOR 30
+static bool brightness_from_host;
+static bool bl_ready;
 static bool screen_on = true;
 static int32_t amp_mode = 2;        // 0 off, 1 on, 2 auto
 // Audio mute from the VHAL. Starts muted and falls back to muted whenever the link drops or
@@ -605,12 +611,24 @@ static void measure(void) {
     }
 }
 
+// Same shape as the Android adaptive-brightness curve in the device overlay
+// (config_autoBrightnessLevels): percent = ln(1 + lux) / ln(1 + 100000), at least 4 %.
+static int32_t brightness_from_lux(int32_t lux_now) {
+    float pct = 100.0f * logf(1.0f + (float)lux_now) / logf(1.0f + 100000.0f);
+    int32_t v = (int32_t)(pct + 0.5f);
+    return v < 4 ? 4 : v > 100 ? 100 : v;
+}
+
 static void lux_task(void) {
     if ((int32_t)(now_ms - bh_next) < 0) return;
     if (!bh_addr) {
         bh_addr = bh1750_probe();
         bh_next = now_ms + (bh_addr ? 200 : 5000);
-        if (!bh_addr) lux = -1;
+        if (!bh_addr) {
+            lux = -1;
+            if (!brightness_from_host) brightness = BRIGHTNESS_NO_SENSOR;
+            bl_ready = true;  // no sensor: do not hold the backlight back
+        }
         return;
     }
     int32_t v = bh1750_read(bh_addr);
@@ -618,9 +636,12 @@ static void lux_task(void) {
         bh_addr = 0;
         lux = -1;
         bh_next = now_ms + 1000;
+        bl_ready = true;  // sensor failed: never keep the display dark
         return;
     }
     lux = lux < 0 ? v : (lux * 3 + v) / 4;
+    if (!brightness_from_host) brightness = brightness_from_lux(lux);
+    bl_ready = true;
     bh_next = now_ms + 200;
 }
 
@@ -787,6 +808,7 @@ void app_on_host_set(uint32_t prop, int32_t v0, int32_t v1) {
     switch (prop) {
     case MCU_PROP_DISPLAY_BRIGHTNESS:
         brightness = v0 < 0 ? 0 : v0 > 100 ? 100 : v0;
+        brightness_from_host = true;
         usb_link_send_prop(MCU_PROP_DISPLAY_BRIGHTNESS, brightness, 0);
         break;
     case MCU_PROP_SCREEN_POWER:
@@ -970,7 +992,7 @@ int main(void) {
                          (long)vbat_mv);
         }
 
-        apply_display(pwr_display_allowed(&psm) && supply_on);
+        apply_display(pwr_display_allowed(&psm) && supply_on && bl_ready);
         apply_audio();
         apply_gnss();
         led_task();

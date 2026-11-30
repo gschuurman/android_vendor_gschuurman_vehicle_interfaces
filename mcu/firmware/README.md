@@ -18,6 +18,10 @@ Not yet run on hardware: the rev 0.6 boards are on order.
   `PARKING_BRAKE_ON`, falling back to GNSS speed while the wire has never been seen engaged.
 - **Display.** Backlight enable and PWM (inverted, 32.768 kHz as before); brightness and screen power
   come from the VHAL. The screen button toggles the backlight directly and reports it.
+- **Boot brightness (0.2.10).** Until Android sets a brightness the MCU derives it from the BH1750
+  (`ln(1+lux)/ln(1+100000)`, min 4 %, 30 % without sensor) and keeps the backlight off until the
+  first lux sample is in (~200 ms after MCU start, before the VIM3 bootloader draws anything). The
+  VHAL no longer pushes a default brightness before Android has set one.
 - **Buttons (0.2.9, button bar v4).** Nine buttons on four lines (S U D M); five are diode-coded
   combos. `btn_decode.c` collects the low lines for 25 ms and reports one button until all lines are
   up (three lines = invalid, ignored). Vol+/Vol-/Mute/Home/Prev/Play/Next/Voice are HID consumer

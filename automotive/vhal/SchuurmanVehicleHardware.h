@@ -112,6 +112,7 @@ class SchuurmanVehicleHardware : public IVehicleHardware {
     std::atomic<int32_t> mCurrentGear;
     std::atomic<int32_t> mCurrentBrightness;
     std::atomic<int32_t> mLastNonZeroBrightness;
+    std::atomic<bool> mBrightnessSetByAndroid{false};
     std::atomic<bool> mScreenOn;
 
     std::atomic<int32_t> mIgnitionState;
