@@ -22,7 +22,8 @@ cc_binary {
         "libbinder", // [FIX] Required for IPC with AudioFlinger
         "libutils",  // [FIX] Required for String8
         "libcutils", 
-        "libaudioclient", // The library containing AudioSystem
+        "libaudioclient",
+        "libaudiobase", // A17: AudioSystem moved here from libaudioclient
         
         // Ensure this matches your AOSP version (V1, V2, or V3)
         "android.hardware.automotive.audiocontrol-V2-ndk",
