@@ -144,6 +144,8 @@ static std::string readSysFsString(const std::string& path, int retries = 3,
 static constexpr char kDistanceUnitsProp[] = "persist.vendor.vehicle.distance_units";
 static constexpr char kTemperatureUnitsProp[] = "persist.vendor.vehicle.temperature_units";
 static constexpr char kFuelVolumeUnitsProp[] = "persist.vendor.vehicle.fuel_volume_units";
+static constexpr char kFuelDistOverVolProp[] = "persist.vendor.vehicle.fuel_dist_over_vol";
+static const std::vector<int32_t> kBoolValues = {0, 1};
 static constexpr char kHandbrakeModeProp[] = "persist.vendor.vehicle.handbrake";
 static constexpr char kHandbrakeSeenProp[] = "persist.vendor.vehicle.handbrake_seen";
 static constexpr char kAmpModeProp[] = "persist.vendor.vehicle.amp_mode";
@@ -189,6 +191,7 @@ SchuurmanVehicleHardware::SchuurmanVehicleHardware()
               static_cast<int32_t>(VehicleUnit::CELSIUS))),
       mFuelVolumeUnits(android::base::GetIntProperty(kFuelVolumeUnitsProp,
               static_cast<int32_t>(VehicleUnit::LITER))),
+      mFuelDistanceOverVolume(android::base::GetIntProperty(kFuelDistOverVolProp, 1) ? 1 : 0),
       mShuttingDown(false),
       mDisplayThreadRunning(false),
       mTouchWakeThreadRunning(false),
@@ -906,6 +909,10 @@ StatusCode SchuurmanVehicleHardware::setValueInternal(
     } else if (request.prop == static_cast<int32_t>(VehicleProperty::FUEL_VOLUME_DISPLAY_UNITS)) {
         return setDisplayUnits(request, kFuelVolumeUnits, kFuelVolumeUnitsProp, &mFuelVolumeUnits,
                                updatedValue);
+    } else if (request.prop ==
+               static_cast<int32_t>(VehicleProperty::FUEL_CONSUMPTION_UNITS_DISTANCE_OVER_VOLUME)) {
+        return setDisplayUnits(request, kBoolValues, kFuelDistOverVolProp, &mFuelDistanceOverVolume,
+                               updatedValue);
     } else if (request.prop == static_cast<int32_t>(MCU_PROP_AMP_MODE)) {
         return setMcuSetting(request, 0, 2, kAmpModeProp);
     } else if (request.prop == static_cast<int32_t>(MCU_PROP_OFF_DELAY_S)) {
@@ -1008,6 +1015,9 @@ StatusCode SchuurmanVehicleHardware::getValueInternal(
             return StatusCode::OK;
         case VehicleProperty::FUEL_VOLUME_DISPLAY_UNITS:
             response->value.int32Values = {mFuelVolumeUnits.load()};
+            return StatusCode::OK;
+        case VehicleProperty::FUEL_CONSUMPTION_UNITS_DISTANCE_OVER_VOLUME:
+            response->value.int32Values = {mFuelDistanceOverVolume.load()};
             return StatusCode::OK;
         case VehicleProperty::AP_POWER_STATE_REQ:
             response->value.int32Values = {
@@ -1185,6 +1195,7 @@ std::vector<VehiclePropConfig> SchuurmanVehicleHardware::getAllPropertyConfigs()
     addDisplayUnits(VehicleProperty::DISTANCE_DISPLAY_UNITS, kDistanceUnits);
     addDisplayUnits(VehicleProperty::HVAC_TEMPERATURE_DISPLAY_UNITS, kTemperatureUnits);
     addDisplayUnits(VehicleProperty::FUEL_VOLUME_DISPLAY_UNITS, kFuelVolumeUnits);
+    addDisplayUnits(VehicleProperty::FUEL_CONSUMPTION_UNITS_DISTANCE_OVER_VOLUME, kBoolValues);
 
     // AP_POWER_STATE_REQ is VHAL -> Android; the MCU decides it.
     {

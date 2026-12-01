@@ -140,6 +140,9 @@ class SchuurmanVehicleHardware : public IVehicleHardware {
     std::atomic<int32_t> mDistanceUnits;
     std::atomic<int32_t> mTemperatureUnits;
     std::atomic<int32_t> mFuelVolumeUnits;
+    // Fuel consumption shown as distance per volume (1, km/l) or volume per distance (0, l/100km). Android 17's
+    // Car Settings reads this next to FUEL_VOLUME_DISPLAY_UNITS and throws when it is missing.
+    std::atomic<int32_t> mFuelDistanceOverVolume;
 
     // Last values of the MCU's vendor properties (MCU_PROP_* in mcu_protocol.h).
     mutable std::mutex mMcuMutex;
