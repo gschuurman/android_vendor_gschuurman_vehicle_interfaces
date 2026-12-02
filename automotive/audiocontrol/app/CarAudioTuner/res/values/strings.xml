@@ -9,6 +9,8 @@
     <!-- Label under the preamp slider of the graphic equalizer -->
     <string name="eq_preamp_label">Pre</string>
     <string name="eq_reset_title">Reset to flat</string>
+    <!-- Band label under a slider in kHz, e.g. "1.6k"; %1$s = the number -->
+    <string name="eq_band_khz">%1$sk</string>
 
     <string name="balance_fader_title">Balance &amp; fader</string>
     <string name="balance_fader_summary">Left/right and front/rear speakers</string>
@@ -27,7 +29,7 @@
     <string name="to_front">More to the front</string>
     <string name="to_rear">More to the rear</string>
 
-    <string-array name="eq_preset_names" translatable="false">
+    <string-array name="eq_preset_names">
         <item>Flat</item>
         <item>Bass boost</item>
         <item>Loudness</item>

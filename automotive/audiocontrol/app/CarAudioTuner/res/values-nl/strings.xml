@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Autogeluid</string>
+
+    <string name="equalizer_title">Equalizer</string>
+    <string name="equalizer_summary">Grafische equalizer met 15 banden</string>
+    <string name="eq_enabled_title">Equalizer gebruiken</string>
+    <string name="eq_preset_title">Voorinstelling</string>
+    <string name="eq_preamp_label">Pre</string>
+    <string name="eq_reset_title">Alles op nul</string>
+    <string name="eq_band_khz">%1$sk</string>
+
+    <string name="balance_fader_title">Balans en fader</string>
+    <string name="balance_fader_summary">Speakers links/rechts en voor/achter</string>
+    <string name="balance_title">Balans</string>
+    <string name="fader_title">Fader</string>
+    <string name="center_title">Midden</string>
+    <string name="centered">midden</string>
+    <string name="balance_left">%1$d%% naar links</string>
+    <string name="balance_right">%1$d%% naar rechts</string>
+    <string name="fader_rear">%1$d%% naar achteren</string>
+    <string name="fader_front">%1$d%% naar voren</string>
+    <string name="balance_fader_position">Balans: %1$s · Fader: %2$s</string>
+    <string name="to_left">Meer naar links</string>
+    <string name="to_right">Meer naar rechts</string>
+    <string name="to_front">Meer naar voren</string>
+    <string name="to_rear">Meer naar achteren</string>
+
+    <string-array name="eq_preset_names">
+        <item>Vlak</item>
+        <item>Extra bas</item>
+        <item>Loudness</item>
+        <item>Stem</item>
+        <item>Extra hoog</item>
+        <item>Rock</item>
+    </string-array>
+</resources>

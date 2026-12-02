@@ -96,12 +96,13 @@ public final class EqualizerFragment extends Fragment {
         return slider;
     }
 
-    /** 25, 630, 1k, 1.6k, 6.3k, 16k */
-    private static String bandLabel(float hz) {
-        if (hz < 1000) return String.valueOf(Math.round(hz));
-        final int tenths = Math.round(hz / 100);
-        return (tenths % 10 == 0 ? String.valueOf(tenths / 10) : (tenths / 10) + "." + (tenths % 10))
-                + "k";
+    /** 25, 630, 1k, 1.6k, 6.3k, 16k, with the decimal separator of the user's language (1,6k). */
+    private String bandLabel(float hz) {
+        final java.text.NumberFormat number = java.text.NumberFormat.getInstance(
+                getResources().getConfiguration().getLocales().get(0));
+        number.setMaximumFractionDigits(1);
+        if (hz < 1000) return number.format(Math.round(hz));
+        return getString(R.string.eq_band_khz, number.format(Math.round(hz / 100) / 10.0));
     }
 
     private void applyPreset(int index) {
