@@ -96,9 +96,12 @@ public final class EqualizerFragment extends Fragment {
         return slider;
     }
 
+    /** 25, 630, 1k, 1.6k, 6.3k, 16k */
     private static String bandLabel(float hz) {
-        if (hz >= 1000) return Math.round(hz / 1000) + "k";
-        return String.valueOf(Math.round(hz));
+        if (hz < 1000) return String.valueOf(Math.round(hz));
+        final int tenths = Math.round(hz / 100);
+        return (tenths % 10 == 0 ? String.valueOf(tenths / 10) : (tenths / 10) + "." + (tenths % 10))
+                + "k";
     }
 
     private void applyPreset(int index) {

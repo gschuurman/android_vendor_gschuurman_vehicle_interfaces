@@ -6,7 +6,8 @@ package com.gschuurman.caraudiotuner;
  * (Audio EQ Cookbook) plus the preamp, lowered by the HAL so the peak stays at or below 0 dB.
  */
 final class EqResponse {
-    private static final double Q = Math.sqrt(2);
+    /** 2/3 octave, as the HAL's CarEqualizer kEqQ: 2^(N/2) / (2^N - 1) with N = 2/3. */
+    private static final double Q = Math.pow(2, 1.0 / 3) / (Math.pow(2, 2.0 / 3) - 1);
     private static final double SAMPLE_RATE = 48000;
     private static final int PEAK_SAMPLES = 240;
     private static final double PEAK_MARGIN_DB = 0.1;
