@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Balance and fader: the seat pad with step arrows on all four sides, the position as text and
+     a centre button. Arrows are fixed to the car (left is left), also in right-to-left languages. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center_horizontal"
+    android:paddingStart="24dp"
+    android:paddingEnd="24dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/position"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textAppearance="?android:attr/textAppearanceMedium" />
+
+        <Button
+            android:id="@+id/center"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:text="@string/center_title" />
+    </LinearLayout>
+
+    <ImageButton
+        android:id="@+id/front"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="64dp"
+        android:layout_height="56dp"
+        android:src="@drawable/ic_pad_arrow"
+        android:contentDescription="@string/to_front" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:layoutDirection="ltr"
+        android:orientation="horizontal">
+
+        <ImageButton
+            android:id="@+id/left"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="56dp"
+            android:layout_height="64dp"
+            android:rotation="-90"
+            android:src="@drawable/ic_pad_arrow"
+            android:contentDescription="@string/to_left" />
+
+        <com.gschuurman.caraudiotuner.BalanceFaderPadView
+            android:id="@+id/pad"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp" />
+
+        <ImageButton
+            android:id="@+id/right"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="56dp"
+            android:layout_height="64dp"
+            android:rotation="90"
+            android:src="@drawable/ic_pad_arrow"
+            android:contentDescription="@string/to_right" />
+    </LinearLayout>
+
+    <ImageButton
+        android:id="@+id/rear"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="64dp"
+        android:layout_height="56dp"
+        android:rotation="180"
+        android:src="@drawable/ic_pad_arrow"
+        android:contentDescription="@string/to_rear" />
+</LinearLayout>

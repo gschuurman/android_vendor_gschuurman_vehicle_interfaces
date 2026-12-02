@@ -20,6 +20,12 @@
     <string name="balance_right">%1$d%% to the right</string>
     <string name="fader_rear">%1$d%% to the rear</string>
     <string name="fader_front">%1$d%% to the front</string>
+    <!-- e.g. "Balance: 30% to the left · Fader: centered" -->
+    <string name="balance_fader_position">Balance: %1$s · Fader: %2$s</string>
+    <string name="to_left">More to the left</string>
+    <string name="to_right">More to the right</string>
+    <string name="to_front">More to the front</string>
+    <string name="to_rear">More to the rear</string>
 
     <string-array name="eq_preset_names" translatable="false">
         <item>Flat</item>
