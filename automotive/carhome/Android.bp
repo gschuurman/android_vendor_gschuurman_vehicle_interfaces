@@ -1,0 +1,46 @@
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// Home screen settings, injected into Car Settings: "Home screen layout" (Display) switches the
+// Car Launcher maps card between right (stock) and left; "Hide apps" (Apps) disables launcher apps
+// for the current user. No AOSP changes: the layout is a runtime overlay (below).
+android_app {
+    name: "CarHomeSettings",
+    srcs: ["src/**/*.java"],
+    resource_dirs: ["res"],
+    manifest: "AndroidManifest.xml",
+
+    // OverlayManager, ActivityManager.forceStopPackage
+    platform_apis: true,
+    certificate: "platform",
+
+    libs: ["android.car"],
+    static_libs: [
+        "androidx.fragment_fragment",
+        "androidx.preference_preference",
+        "car-ui-lib",
+    ],
+
+    // AOSP DisplayCompat test apps come from car_product's display_compat_system.mk
+    // (PRODUCT_PACKAGES_DEBUG). A BoardConfig filter-out can't drop them (PRODUCT_PACKAGES is
+    // read-only there), overrides does.
+    overrides: [
+        "DisplayCompatTestApp",
+        "DisplayCompatIntentApp",
+    ],
+
+    required: ["CarLauncherMapsLeftOverlay"],
+}
+
+// Maps card on the left: mirrored copy of Car Launcher's layout-land/car_launcher.xml.
+// Non-static, enabled per user by CarHomeSettings. Car Launcher has no <overlayable>, so the overlay
+// must be preinstalled/platform-signed. resourcesMap must list the layout, its ids and every attr
+// used: legacy name mapping doesn't translate the overlay's own id/attr references (crash loop).
+runtime_resource_overlay {
+    name: "CarLauncherMapsLeftOverlay",
+    resource_dirs: ["overlay-mapsleft/res"],
+    manifest: "overlay-mapsleft/AndroidManifest.xml",
+    certificate: "platform",
+    product_specific: true,
+}

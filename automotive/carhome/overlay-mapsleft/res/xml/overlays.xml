@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<overlay>
+    <item target="layout/car_launcher" value="@layout/car_launcher"/>
+    <item target="id/top_card" value="@id/top_card"/>
+    <item target="id/bottom_card" value="@id/bottom_card"/>
+    <item target="id/vertical_barrier" value="@id/vertical_barrier"/>
+    <item target="id/maps_card" value="@id/maps_card"/>
+    <item target="attr/layout_constraintLeft_toLeftOf" value="@attr/layout_constraintLeft_toLeftOf"/>
+    <item target="attr/layout_constraintLeft_toRightOf" value="@attr/layout_constraintLeft_toRightOf"/>
+    <item target="attr/layout_constraintRight_toLeftOf" value="@attr/layout_constraintRight_toLeftOf"/>
+    <item target="attr/layout_constraintRight_toRightOf" value="@attr/layout_constraintRight_toRightOf"/>
+    <item target="attr/layout_constraintTop_toTopOf" value="@attr/layout_constraintTop_toTopOf"/>
+    <item target="attr/layout_constraintTop_toBottomOf" value="@attr/layout_constraintTop_toBottomOf"/>
+    <item target="attr/layout_constraintBottom_toTopOf" value="@attr/layout_constraintBottom_toTopOf"/>
+    <item target="attr/layout_constraintBottom_toBottomOf" value="@attr/layout_constraintBottom_toBottomOf"/>
+    <item target="attr/layout_constraintGuide_end" value="@attr/layout_constraintGuide_end"/>
+    <item target="attr/oemColorSurface" value="@attr/oemColorSurface"/>
+    <item target="attr/cardCornerRadius" value="@attr/cardCornerRadius"/>
+    <item target="attr/cardElevation" value="@attr/cardElevation"/>
+    <item target="attr/launcherCardCornerRadius" value="@attr/launcherCardCornerRadius"/>
+</overlay>

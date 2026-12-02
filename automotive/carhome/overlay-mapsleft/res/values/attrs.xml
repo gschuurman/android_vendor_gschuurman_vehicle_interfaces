@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Car Launcher attrs used by the overlay layout. Mapped onto the target attrs in xml/overlays.xml. -->
+<resources>
+    <attr name="layout_constraintLeft_toLeftOf" format="reference|enum"><enum name="parent" value="0"/></attr>
+    <attr name="layout_constraintLeft_toRightOf" format="reference|enum"><enum name="parent" value="0"/></attr>
+    <attr name="layout_constraintRight_toLeftOf" format="reference|enum"><enum name="parent" value="0"/></attr>
+    <attr name="layout_constraintRight_toRightOf" format="reference|enum"><enum name="parent" value="0"/></attr>
+    <attr name="layout_constraintTop_toTopOf" format="reference|enum"><enum name="parent" value="0"/></attr>
+    <attr name="layout_constraintTop_toBottomOf" format="reference|enum"><enum name="parent" value="0"/></attr>
+    <attr name="layout_constraintBottom_toTopOf" format="reference|enum"><enum name="parent" value="0"/></attr>
+    <attr name="layout_constraintBottom_toBottomOf" format="reference|enum"><enum name="parent" value="0"/></attr>
+    <attr name="layout_constraintGuide_end" format="dimension"/>
+    <attr name="oemColorSurface" format="color"/>
+    <attr name="cardCornerRadius" format="dimension"/>
+    <attr name="cardElevation" format="dimension"/>
+    <attr name="launcherCardCornerRadius" format="dimension"/>
+</resources>

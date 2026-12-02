@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Startscherm</string>
+
+    <string name="home_layout_title">Indeling startscherm</string>
+    <string name="home_layout_summary">Kaart links of rechts</string>
+    <string name="layout_maps_right">Kaart rechts</string>
+    <string name="layout_maps_left">Kaart links</string>
+    <string name="applying">Bezig met toepassen…</string>
+    <string name="applied">Toegepast</string>
+    <string name="failed">Mislukt: %1$s</string>
+    <string name="maps_restart_failed">Indeling toegepast, maar de kaart kon niet opnieuw gestart worden: %1$s. Open de kaart één keer om hem te verversen.</string>
+    <string name="overlay_missing">De indeling is niet geïnstalleerd</string>
+
+    <string name="hide_apps_title">Apps verbergen</string>
+    <string name="hide_apps_summary">Kies welke apps in het app-overzicht staan</string>
+    <string name="hide_apps_intro">Verborgen apps worden voor jou uitgeschakeld: ze verdwijnen uit het app-overzicht en draaien niet meer. Hun gegevens blijven bewaard; je kunt ze altijd weer aanzetten.</string>
+    <string name="app_visible">Zichtbaar</string>
+    <string name="app_hidden">Verborgen</string>
+    <string name="app_needed_home">Nodig voor het startscherm</string>
+    <string name="app_needed_settings">Nodig voor Instellingen</string>
+    <string name="app_needed_self">Nodig om verborgen apps weer te tonen</string>
+    <string name="app_disabled_elsewhere">Uitgeschakeld via app-info</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Car Launcher home: maps card on the left, media cards on the right. Toggled at runtime by
+     CarHomeSettings (OverlayManager, per user). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.gschuurman.carlauncher.mapsleft">
+    <application android:hasCode="false" />
+    <overlay
+        android:targetPackage="com.android.car.carlauncher"
+        android:isStatic="false"
+        android:resourcesMap="@xml/overlays"
+        android:category="com.gschuurman.carlauncher.layout" />
+</manifest>
