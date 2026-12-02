@@ -18,8 +18,10 @@ import com.android.car.ui.toolbar.ToolbarController;
 import java.util.List;
 
 /**
- * Import music from USB storage: lists the mounted USB volumes with the number of audio files on
- * them, and shows the progress and result of a running import.
+ * Music settings, opened from the gear in the car Media app (ACTION_APPLICATION_PREFERENCES) and
+ * from the USB notifications: the connected USB sticks with their number of songs, each with
+ * "Choose..." (ImportSelectActivity: by artist, album or playlist) and "Import all", and the
+ * progress and result of a running import.
  */
 public final class ImportActivity extends FragmentActivity implements ImportService.Observer {
     private LinearLayout mVolumes;
@@ -34,7 +36,7 @@ public final class ImportActivity extends FragmentActivity implements ImportServ
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_import);
         final ToolbarController toolbar = CarUi.requireToolbar(this);
-        toolbar.setTitle(R.string.import_title);
+        toolbar.setTitle(R.string.settings_title);
         toolbar.setNavButtonMode(NavButtonMode.BACK);
 
         mVolumes = findViewById(R.id.volumes);
@@ -82,15 +84,19 @@ public final class ImportActivity extends FragmentActivity implements ImportServ
             ((TextView) row.findViewById(R.id.label)).setText(volume.label);
             final TextView count = row.findViewById(R.id.count);
             final Button button = row.findViewById(R.id.import_button);
+            final Button choose = row.findViewById(R.id.choose_button);
             count.setText(R.string.import_scanning);
             button.setEnabled(false);
+            choose.setEnabled(false);
             button.setOnClickListener(v -> ImportService.start(this, volume));
+            choose.setOnClickListener(v -> startActivity(ImportSelectActivity.intent(this, volume)));
             mVolumes.addView(row);
             mWorker.post(() -> {
                 final int n = UsbMusic.audioCount(UsbMusic.scan(volume.root));
                 runOnUiThread(() -> {
                     count.setText(getResources().getQuantityString(R.plurals.song_count, n, n));
-                    button.setEnabled(n > 0 && !ImportService.state().running);
+                    button.setEnabled(n > 0);
+                    choose.setEnabled(n > 0);
                 });
             });
         }
@@ -99,10 +105,7 @@ public final class ImportActivity extends FragmentActivity implements ImportServ
     @Override
     public void onImportState(ImportService.State state) {
         mProgressGroup.setVisibility(state.running ? View.VISIBLE : View.GONE);
-        mVolumes.setEnabled(!state.running);
-        for (int i = 0; i < mVolumes.getChildCount(); ++i) {
-            mVolumes.getChildAt(i).findViewById(R.id.import_button).setEnabled(!state.running);
-        }
+        // More imports can be started while one runs: they are queued
         if (state.running) {
             mProgress.setIndeterminate(state.total == 0);
             mProgress.setMax(Math.max(1, state.total));

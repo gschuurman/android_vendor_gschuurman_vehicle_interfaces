@@ -29,6 +29,11 @@ final class Playback implements AudioManager.OnAudioFocusChangeListener {
     interface Listener {
         void onSongChanged(MusicLibrary.Song song);
         void onStateChanged();
+        /**
+         * 'song' can't be played. Not fatal when playback went on with the next song; fatal when
+         * it stopped (last song of the queue).
+         */
+        void onError(MusicLibrary.Song song, boolean fatal);
     }
 
     private final Context mContext;
@@ -239,18 +244,31 @@ final class Playback implements AudioManager.OnAudioFocusChangeListener {
             }
         });
         player.setOnErrorListener((p, what, extra) -> {
-            Log.w(TAG, "Can't play " + song.uri() + ": " + what + "/" + extra);
-            if (p == mPlayer && mPosition + 1 < mOrder.size()) next(); else pause();
+            Log.e(TAG, "Can't play " + song.uri() + ": " + what + "/" + extra);
+            if (p == mPlayer) failed(song);
             return true;
         });
         try {
             player.setDataSource(mContext, song.uri());
             player.prepareAsync();
         } catch (IOException | RuntimeException e) {
-            Log.w(TAG, "Can't open " + song.uri(), e);
-            mPlayWhenReady = false;
+            Log.e(TAG, "Can't open " + song.uri(), e);
+            mListener.onStateChanged();
+            failed(song);
+            return;
         }
         mListener.onStateChanged();
+    }
+
+    /** 'song' failed: go on with the next one, or stop at the end of the queue. */
+    private void failed(MusicLibrary.Song song) {
+        final boolean more = mPosition + 1 < mOrder.size();
+        if (more && mPlayWhenReady) {
+            next();
+        } else {
+            pause();
+        }
+        mListener.onError(song, !(more && mPlayWhenReady));
     }
 
     private boolean requestFocus() {

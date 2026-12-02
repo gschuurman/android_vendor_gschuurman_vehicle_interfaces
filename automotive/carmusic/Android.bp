@@ -12,7 +12,12 @@ android_app {
     manifest: "AndroidManifest.xml",
     platform_apis: true,
     certificate: "platform",
-    overrides: ["LocalMediaPlayer"],
+    // One music app: also replaces LineageOS' phone music app Twelve, which isn't a car media
+    // source (no Media app or media card integration).
+    overrides: [
+        "LocalMediaPlayer",
+        "Twelve",
+    ],
 
     libs: ["android.car"],
     static_libs: [
@@ -41,4 +46,17 @@ runtime_resource_overlay {
     manifest: "media_overlay/AndroidManifest.xml",
     resource_dirs: ["media_overlay/res"],
     product_specific: true,
+}
+
+// Host tests for the name cleanup: atest CarMusicNamesTests
+java_test_host {
+    name: "CarMusicNamesTests",
+    srcs: [
+        "src/com/gschuurman/carmusic/Names.java",
+        "tests/src/**/*.java",
+    ],
+    static_libs: ["junit"],
+    test_options: {
+        unit_test: true,
+    },
 }

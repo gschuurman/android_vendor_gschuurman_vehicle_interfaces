@@ -12,6 +12,19 @@
     <string name="shuffle">Shuffle</string>
     <string name="playlist_favorites">Favorites</string>
     <string name="playlist_played">Recently played</string>
+    <!-- Album and artist rows for songs without these tags -->
+    <string name="unknown_album">Unknown album</string>
+    <string name="unknown_artist">Unknown artist</string>
+
+    <!-- Shown in the Media app when playback can't start or stops -->
+    <string name="error_no_music">No music yet. Connect a USB stick with music to import it.</string>
+    <string name="error_empty">There are no songs here.</string>
+    <string name="error_gone">This song is no longer in your music.</string>
+    <!-- %1$s = what the user searched for -->
+    <string name="error_no_match">No songs found for \u201c%1$s\u201d</string>
+    <!-- %1$s = song title -->
+    <string name="error_cant_play">Can\'t play \u201c%1$s\u201d</string>
+    <string name="error_library">Your music can\'t be read right now.</string>
 
     <!-- Now Playing buttons (custom actions); the label describes the current state -->
     <string name="action_shuffle_on">Shuffle on</string>
@@ -48,5 +61,40 @@
     <plurals name="usb_found_text">
         <item quantity="one">%d song found. Import it into your music?</item>
         <item quantity="other">%d songs found. Import them into your music?</item>
+    </plurals>
+
+    <!-- USB sticks: play and import -->
+    <string name="usb_volume">USB · %1$s</string>
+    <string name="usb_volume_summary">Play straight from the stick</string>
+    <string name="action_import">Import</string>
+    <string name="error_usb_removed">The USB stick was removed.</string>
+    <string name="error_usb_gone">This USB stick isn\'t connected any more.</string>
+    <string name="import_failed_start">The import can\'t start right now. Try again from the music settings.</string>
+    <string name="import_done_named">%1$s imported</string>
+    <!-- Browse action result; %1$s = album, artist, playlist or stick, %2$d = songs -->
+    <plurals name="import_started">
+        <item quantity="one">Importing %1$s (%2$d song)</item>
+        <item quantity="other">Importing %1$s (%2$d songs)</item>
+    </plurals>
+
+    <!-- Settings and choosing what to import -->
+    <string name="settings_title">Music settings</string>
+    <string name="import_choose">Choose…</string>
+    <string name="import_all">Import all</string>
+    <string name="import_select_title">Import from %1$s</string>
+    <string name="import_select_all">Select all</string>
+    <string name="import_reading">Reading the music on the stick… %1$d of %2$d</string>
+    <string name="import_read_failed">The USB stick can\'t be read.</string>
+    <string name="import_no_playlists">No playlists on this stick.</string>
+    <string name="import_no_songs">No music on this stick.</string>
+    <string name="import_none_chosen">Choose what to import</string>
+    <string name="import_album_subtitle">%1$s · %2$s</string>
+    <plurals name="import_chosen">
+        <item quantity="one">%d song chosen</item>
+        <item quantity="other">%d songs chosen</item>
+    </plurals>
+    <plurals name="import_button">
+        <item quantity="one">Import %d song</item>
+        <item quantity="other">Import %d songs</item>
     </plurals>
 </resources>

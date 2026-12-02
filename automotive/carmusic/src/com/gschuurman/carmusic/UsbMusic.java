@@ -150,6 +150,64 @@ final class UsbMusic {
         if (cover != null && hasAudio) tracks.add(new Track(cover, relative, false, true));
     }
 
+    /** The audio files on the stick a playlist on it refers to, in playlist order. */
+    static List<File> playlistFiles(File root, File playlist) {
+        final List<File> files = new ArrayList<>();
+        if (root == null) return files;
+        final Map<String, String> byKey = new java.util.HashMap<>();
+        for (Track t : scan(root)) {
+            if (!t.playlist && !t.cover) byKey.put(t.key(), t.file.getPath());
+        }
+        final String dir = relativeDir(root, playlist.getParentFile());
+        try {
+            for (String entry : playlistEntries(playlist)) {
+                final String path = resolveEntry(entry, dir.toLowerCase(Locale.ROOT), byKey);
+                if (path != null) files.add(new File(path));
+            }
+        } catch (IOException e) {
+            Log.w(TAG, "Can't read playlist " + playlist + ": " + e.getMessage());
+        }
+        return files;
+    }
+
+    /**
+     * The part of a scan to import for a folder or playlist: the audio files below the folder (or
+     * in the playlist, with the playlist itself), and the covers of their folders.
+     */
+    static List<Track> select(List<Track> all, File root, File target) {
+        final java.util.Set<String> paths = new java.util.HashSet<>();
+        if (target.isFile()) {
+            paths.add(target.getPath());
+            // A playlist brings its songs; a song is just itself
+            if (mimeType(target.getName()) == null) {
+                for (File f : playlistFiles(root, target)) paths.add(f.getPath());
+            }
+        } else {
+            final String prefix = target.getPath() + "/";
+            for (Track t : all) {
+                if (t.cover) continue;
+                // A folder's own playlists come along
+                if (t.file.getPath().startsWith(prefix)) paths.add(t.file.getPath());
+            }
+        }
+        final java.util.Set<String> dirs = new java.util.HashSet<>();
+        final List<Track> selected = new ArrayList<>();
+        for (Track t : all) {
+            if (!t.cover && paths.contains(t.file.getPath())) {
+                selected.add(t);
+                if (!t.playlist) dirs.add(t.relativeDir);
+            }
+        }
+        for (Track t : all) if (t.cover && dirs.contains(t.relativeDir)) selected.add(t);
+        return selected;
+    }
+
+    private static String relativeDir(File root, File dir) {
+        if (dir == null || dir.equals(root)) return "";
+        final String r = root.getPath() + "/";
+        return dir.getPath().startsWith(r) ? dir.getPath().substring(r.length()) + "/" : "";
+    }
+
     static String mimeType(String fileName) {
         return MIME_TYPES.get(extension(fileName));
     }

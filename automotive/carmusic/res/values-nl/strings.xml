@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Muziek</string>
+
+    <string name="browse_playlists">Afspeellijsten</string>
+    <string name="browse_songs">Nummers</string>
+    <string name="browse_albums">Albums</string>
+    <string name="browse_artists">Artiesten</string>
+    <string name="browse_folders">Mappen</string>
+    <string name="browse_recent">Recent toegevoegd</string>
+    <string name="shuffle_all">Alles shuffelen</string>
+    <string name="shuffle">Shuffelen</string>
+    <string name="playlist_favorites">Favorieten</string>
+    <string name="playlist_played">Recent afgespeeld</string>
+    <string name="unknown_album">Onbekend album</string>
+    <string name="unknown_artist">Onbekende artiest</string>
+
+    <string name="error_no_music">Nog geen muziek. Sluit een USB-stick met muziek aan om die te importeren.</string>
+    <string name="error_empty">Hier staan geen nummers.</string>
+    <string name="error_gone">Dit nummer staat niet meer in je muziek.</string>
+    <string name="error_no_match">Geen nummers gevonden voor “%1$s”</string>
+    <string name="error_cant_play">Kan “%1$s” niet afspelen</string>
+    <string name="error_library">Je muziek kan nu niet worden gelezen.</string>
+
+    <string name="action_shuffle_on">Shuffle aan</string>
+    <string name="action_shuffle_off">Shuffle uit</string>
+    <string name="action_repeat_off">Herhalen uit</string>
+    <string name="action_repeat_all">Alles herhalen</string>
+    <string name="action_repeat_one">Eén nummer herhalen</string>
+    <string name="action_favorite">Toevoegen aan favorieten</string>
+    <string name="action_unfavorite">Verwijderen uit favorieten</string>
+    <string name="queue_title">Hierna</string>
+    <plurals name="song_count">
+        <item quantity="one">%d nummer</item>
+        <item quantity="other">%d nummers</item>
+    </plurals>
+
+    <string name="channel_playback">Afspelen</string>
+    <string name="channel_import">Muziek importeren</string>
+
+    <string name="import_title">Muziek importeren</string>
+    <string name="import_action">Importeren</string>
+    <string name="import_no_usb">Sluit een USB-stick of -schijf met muziek aan.</string>
+    <string name="import_pick">Muziek wordt naar de map Music gekopieerd; nummers die er al staan worden overgeslagen.</string>
+    <string name="import_scanning">Muziek zoeken…</string>
+    <string name="import_running">Importeren van %1$s</string>
+    <string name="import_progress">%1$d van %2$d nummers</string>
+    <string name="import_done">Muziek geïmporteerd</string>
+    <string name="import_cancelled">Importeren geannuleerd</string>
+    <string name="import_result">%1$d geïmporteerd, %2$d stonden er al, %3$d mislukt</string>
+    <string name="usb_found_title">Muziek op %1$s</string>
+    <plurals name="usb_found_text">
+        <item quantity="one">%d nummer gevonden. Toevoegen aan je muziek?</item>
+        <item quantity="other">%d nummers gevonden. Toevoegen aan je muziek?</item>
+    </plurals>
+
+    <!-- USB sticks: play and import -->
+    <string name="usb_volume">USB · %1$s</string>
+    <string name="usb_volume_summary">Direct afspelen vanaf de stick</string>
+    <string name="action_import">Importeren</string>
+    <string name="error_usb_removed">De USB-stick is verwijderd.</string>
+    <string name="error_usb_gone">Deze USB-stick is niet meer aangesloten.</string>
+    <string name="import_failed_start">Importeren kan nu niet starten. Probeer het opnieuw via de muziekinstellingen.</string>
+    <string name="import_done_named">%1$s geïmporteerd</string>
+    <plurals name="import_started">
+        <item quantity="one">%1$s wordt geïmporteerd (%2$d nummer)</item>
+        <item quantity="other">%1$s wordt geïmporteerd (%2$d nummers)</item>
+    </plurals>
+
+    <!-- Settings and choosing what to import -->
+    <string name="settings_title">Muziekinstellingen</string>
+    <string name="import_choose">Kiezen…</string>
+    <string name="import_all">Alles importeren</string>
+    <string name="import_select_title">Importeren van %1$s</string>
+    <string name="import_select_all">Alles selecteren</string>
+    <string name="import_reading">Muziek op de stick lezen… %1$d van %2$d</string>
+    <string name="import_read_failed">De USB-stick kan niet worden gelezen.</string>
+    <string name="import_no_playlists">Geen afspeellijsten op deze stick.</string>
+    <string name="import_no_songs">Geen muziek op deze stick.</string>
+    <string name="import_none_chosen">Kies wat je wilt importeren</string>
+    <string name="import_album_subtitle">%1$s · %2$s</string>
+    <plurals name="import_chosen">
+        <item quantity="one">%d nummer gekozen</item>
+        <item quantity="other">%d nummers gekozen</item>
+    </plurals>
+    <plurals name="import_button">
+        <item quantity="one">%d nummer importeren</item>
+        <item quantity="other">%d nummers importeren</item>
+    </plurals>
+</resources>

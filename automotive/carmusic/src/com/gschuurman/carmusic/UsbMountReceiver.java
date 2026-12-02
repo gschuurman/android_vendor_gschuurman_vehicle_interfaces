@@ -26,8 +26,11 @@ public final class UsbMountReceiver extends BroadcastReceiver {
                     final int n = UsbMusic.audioCount(UsbMusic.scan(root));
                     if (n == 0) return;
                     ImportService.createChannel(context);
-                    final PendingIntent open = PendingIntent.getActivity(context, 0,
-                            new Intent(context, ImportActivity.class), PendingIntent.FLAG_IMMUTABLE);
+                    // Straight to choosing what to import from this stick
+                    final PendingIntent open = PendingIntent.getActivity(context,
+                            volume.root.getPath().hashCode(),
+                            ImportSelectActivity.intent(context, volume),
+                            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
                     context.getSystemService(NotificationManager.class).notify(NOTIFICATION_ID,
                             new NotificationCompat.Builder(context, ImportService.CHANNEL)
                                     .setSmallIcon(R.drawable.ic_music)

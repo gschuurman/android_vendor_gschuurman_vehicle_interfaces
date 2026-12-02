@@ -4,6 +4,9 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
@@ -16,6 +19,7 @@ import android.support.v4.media.MediaDescriptionCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
 import android.text.TextUtils;
+import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
 import androidx.media.MediaBrowserServiceCompat;
@@ -29,11 +33,12 @@ import java.util.List;
  * queue and position are saved, so the last song is ready to resume after a reboot.
  */
 public final class MusicService extends MediaBrowserServiceCompat implements Playback.Listener {
+    private static final String TAG = "CarMusic";
     private static final String CHANNEL = "playback";
     private static final int NOTIFICATION_ID = 1;
     private static final String PREFS = "playback";
     private static final String KEY_QUEUE = "queue", KEY_INDEX = "index", KEY_POSITION = "position",
-            KEY_SHUFFLE = "shuffle", KEY_REPEAT = "repeat";
+            KEY_SHUFFLE = "shuffle", KEY_REPEAT = "repeat", KEY_CURRENT_KEY = "current_key";
     /** Larger queues are trimmed around the current song (binder transaction size). */
     private static final int MAX_QUEUE = 500;
     private static final long ACTIONS = PlaybackStateCompat.ACTION_PLAY
@@ -58,6 +63,9 @@ public final class MusicService extends MediaBrowserServiceCompat implements Pla
     private Handler mWorker;
     private final Handler mMain = new Handler(Looper.getMainLooper());
     private boolean mForeground;
+    /** Shown in the Media app: why playback stopped (fatal) or skipped a song; null if none. */
+    private String mError;
+    private boolean mErrorFatal;
 
     @Override
     public void onCreate() {
@@ -79,10 +87,51 @@ public final class MusicService extends MediaBrowserServiceCompat implements Pla
         updateState();
         restore();
         CoverFetchJob.schedule(this, false);
+
+        // USB sticks: update Folders, and stop playing from a stick that is pulled out.
+        final IntentFilter usb = new IntentFilter();
+        usb.addAction(Intent.ACTION_MEDIA_MOUNTED);
+        usb.addAction(Intent.ACTION_MEDIA_EJECT);
+        usb.addAction(Intent.ACTION_MEDIA_UNMOUNTED);
+        usb.addAction(Intent.ACTION_MEDIA_REMOVED);
+        usb.addAction(Intent.ACTION_MEDIA_BAD_REMOVAL);
+        usb.addDataScheme("file");
+        registerReceiver(mUsbReceiver, usb, RECEIVER_NOT_EXPORTED);
+    }
+
+    private final BroadcastReceiver mUsbReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (!Intent.ACTION_MEDIA_MOUNTED.equals(intent.getAction())
+                    && intent.getData() != null && intent.getData().getPath() != null) {
+                stickRemoved(intent.getData().getPath());
+            }
+            notifyChildrenChanged(MusicLibrary.FOLDERS);
+        }
+    };
+
+    /** Drops the songs of a removed stick from the queue; stops if one was playing. */
+    private void stickRemoved(String root) {
+        final List<MusicLibrary.Song> queue = mPlayback.queue();
+        final MusicLibrary.Song current = mPlayback.current();
+        final List<MusicLibrary.Song> kept = new ArrayList<>();
+        for (MusicLibrary.Song s : queue) {
+            if (s.file == null || !s.file.getPath().startsWith(root + "/")) kept.add(s);
+        }
+        if (kept.size() == queue.size()) return;
+        Log.i(TAG, "USB stick " + root + " removed: " + (queue.size() - kept.size())
+                + " songs leave the queue");
+        final boolean wasCurrent = current != null && !kept.contains(current);
+        if (wasCurrent) mPlayback.stop();
+        int index = current != null ? Math.max(0, kept.indexOf(current)) : 0;
+        mPlayback.setQueue(kept, Math.min(index, Math.max(0, kept.size() - 1)),
+                wasCurrent ? 0 : mPlayback.positionMs(), !wasCurrent && mPlayback.isPlaying());
+        if (wasCurrent) setError(getString(R.string.error_usb_removed), true);
     }
 
     @Override
     public void onDestroy() {
+        unregisterReceiver(mUsbReceiver);
         save();
         mPlayback.stop();
         mSession.release();
@@ -94,32 +143,131 @@ public final class MusicService extends MediaBrowserServiceCompat implements Pla
     public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {
         final Bundle extras = new Bundle();
         extras.putBoolean("android.media.browse.SEARCH_SUPPORTED", true);
+        // Browse action "Import" on USB sticks, folders and playlists
+        final Bundle importAction = new Bundle();
+        importAction.putString(KEY_ACTION_ID, UsbLibrary.ACTION_IMPORT);
+        importAction.putString(KEY_ACTION_LABEL, getString(R.string.action_import));
+        importAction.putString(KEY_ACTION_ICON_URI,
+                "android.resource://" + getPackageName() + "/drawable/ic_import");
+        final ArrayList<Bundle> actions = new ArrayList<>();
+        actions.add(importAction);
+        extras.putParcelableArrayList(KEY_ACTION_ROOT_LIST, actions);
         return new BrowserRoot(MusicLibrary.ROOT, extras);
+    }
+
+    private static final String KEY_ACTION_ROOT_LIST =
+            "androidx.media.utils.extras.CUSTOM_BROWSER_ACTION_ROOT_LIST";
+    private static final String KEY_ACTION_ID = "androidx.media.utils.extras.KEY_CUSTOM_BROWSER_ACTION_ID";
+    private static final String KEY_ACTION_LABEL =
+            "androidx.media.utils.extras.KEY_CUSTOM_BROWSER_ACTION_LABEL";
+    private static final String KEY_ACTION_ICON_URI =
+            "androidx.media.utils.extras.KEY_CUSTOM_BROWSER_ACTION_ICON_URI";
+    private static final String KEY_ACTION_MEDIA_ITEM_ID =
+            "androidx.media.utils.extras.KEY_CUSTOM_BROWSER_ACTION_MEDIA_ITEM_ID";
+    private static final String KEY_ACTION_RESULT_MESSAGE =
+            "androidx.media.utils.extras.KEY_CUSTOM_BROWSER_ACTION_RESULT_MESSAGE";
+
+    /** Browse actions: "Import" on a USB stick, folder or playlist. */
+    @Override
+    public void onCustomAction(String action, Bundle extras, Result<Bundle> result) {
+        final String itemId = extras == null ? null : extras.getString(KEY_ACTION_MEDIA_ITEM_ID);
+        if (!UsbLibrary.ACTION_IMPORT.equals(action) || itemId == null) {
+            Log.w(TAG, "Unknown browse action " + action + " on " + itemId);
+            result.sendError(null);
+            return;
+        }
+        result.detach();
+        mWorker.post(() -> {
+            final Bundle reply = new Bundle();
+            final UsbLibrary.Selection selection = mLibrary.usb().selection(itemId);
+            if (selection == null) {
+                reply.putString(KEY_ACTION_RESULT_MESSAGE, getString(R.string.error_usb_gone));
+            } else {
+                final int songs = UsbMusic.audioCount(UsbMusic.select(
+                        UsbMusic.scan(selection.root), selection.root, selection.target));
+                final ArrayList<String> targets = new ArrayList<>();
+                targets.add(selection.target.getPath());
+                try {
+                    ImportService.start(this, selection.root, selection.name, targets);
+                    reply.putString(KEY_ACTION_RESULT_MESSAGE, getResources().getQuantityString(
+                            R.plurals.import_started, songs, selection.name, songs));
+                } catch (RuntimeException e) {
+                    // E.g. not allowed to start a foreground service right now
+                    Log.e(TAG, "Can't start the import of " + selection.target, e);
+                    reply.putString(KEY_ACTION_RESULT_MESSAGE, getString(R.string.import_failed_start));
+                }
+            }
+            mMain.post(() -> result.sendResult(reply));
+        });
     }
 
     @Override
     public void onLoadChildren(String parentId, Result<List<MediaItem>> result) {
         result.detach();
-        mWorker.post(() -> result.sendResult(mLibrary.children(parentId)));
+        mWorker.post(() -> {
+            // A broken node must not take the service (and the music playing) down: log it,
+            // and null makes the Media app show its "can't load" message.
+            List<MediaItem> items;
+            try {
+                items = mLibrary.children(parentId);
+            } catch (RuntimeException e) {
+                Log.e(TAG, "Can't load the children of " + parentId, e);
+                items = null;
+            }
+            result.sendResult(items);
+        });
     }
 
     @Override
     public void onSearch(String query, Bundle extras, Result<List<MediaItem>> result) {
         result.detach();
-        mWorker.post(() -> result.sendResult(mLibrary.searchItems(query)));
+        mWorker.post(() -> {
+            List<MediaItem> items;
+            try {
+                items = mLibrary.searchItems(query);
+            } catch (RuntimeException e) {
+                Log.e(TAG, "Search for \"" + query + "\" failed", e);
+                items = null;
+            }
+            result.sendResult(items);
+        });
     }
 
     /** Loads a queue on the worker thread and starts it on the main thread. */
-    private void playQueue(QueueLoader loader, boolean shuffle) {
+    private void playQueue(QueueLoader loader, boolean shuffle, String emptyMessage) {
         mWorker.post(() -> {
             final List<MusicLibrary.Song> songs = new ArrayList<>();
-            final int index = loader.load(songs);
+            int index;
+            try {
+                index = loader.load(songs);
+            } catch (RuntimeException e) {
+                Log.e(TAG, "Loading the queue failed", e);
+                mMain.post(() -> setError(getString(R.string.error_library), true));
+                return;
+            }
+            final int start = index;
             mMain.post(() -> {
-                if (songs.isEmpty()) return;
+                if (songs.isEmpty()) {
+                    setError(emptyMessage, true);
+                    return;
+                }
+                clearError();
                 mPlayback.setShuffle(shuffle || mPlayback.shuffle());
-                mPlayback.setQueue(songs, Math.max(0, index), 0, true);
+                mPlayback.setQueue(songs, Math.max(0, start), 0, true);
             });
         });
+    }
+
+    private void setError(String message, boolean fatal) {
+        mError = message;
+        mErrorFatal = fatal;
+        updateState();
+    }
+
+    private void clearError() {
+        if (mError == null) return;
+        mError = null;
+        updateState();
     }
 
     private interface QueueLoader {
@@ -134,8 +282,9 @@ public final class MusicService extends MediaBrowserServiceCompat implements Pla
                 playQueue(songs -> {
                     songs.addAll(mLibrary.songs(MusicLibrary.SONGS));
                     return 0;
-                }, true);
+                }, true, getString(R.string.error_no_music));
             } else {
+                clearError();
                 mPlayback.play();
             }
         }
@@ -190,21 +339,24 @@ public final class MusicService extends MediaBrowserServiceCompat implements Pla
                 playQueue(songs -> {
                     songs.addAll(mLibrary.songs(node));
                     return (int) (Math.random() * songs.size());
-                }, true);
+                }, true, getString(R.string.error_empty));
                 return;
             }
             final String parent = MusicLibrary.parentOf(mediaId);
-            final long audioId = MusicLibrary.audioIdOf(mediaId);
-            if (parent == null || audioId < 0) return;
+            final String key = MusicLibrary.keyOf(mediaId);
+            if (parent == null || key == null) {
+                Log.w(TAG, "Not a song: " + mediaId);
+                return;
+            }
             playQueue(songs -> {
                 songs.addAll(parent.startsWith("search:")
                         ? mLibrary.search(parent.substring("search:".length()))
                         : mLibrary.songs(parent));
                 for (int i = 0; i < songs.size(); ++i) {
-                    if (songs.get(i).id == audioId) return i;
+                    if (songs.get(i).key().equals(key)) return i;
                 }
                 return 0;
-            }, false);
+            }, false, getString(R.string.error_gone));
         }
 
         @Override
@@ -216,7 +368,7 @@ public final class MusicService extends MediaBrowserServiceCompat implements Pla
                         (mPlayback.repeat().ordinal() + 1) % Playback.Repeat.values().length]);
             } else if (ACTION_FAVORITE.equals(action)) {
                 final MusicLibrary.Song song = mPlayback.current();
-                if (song == null) return;
+                if (song == null || song.onUsb()) return;
                 mWorker.post(() -> {
                     mStore.toggleFavorite(song.id);
                     mMain.post(() -> {
@@ -234,7 +386,9 @@ public final class MusicService extends MediaBrowserServiceCompat implements Pla
                 songs.addAll(TextUtils.isEmpty(query) ? mLibrary.songs(MusicLibrary.SONGS)
                         : mLibrary.search(query));
                 return 0;
-            }, TextUtils.isEmpty(query));
+            }, TextUtils.isEmpty(query), TextUtils.isEmpty(query)
+                    ? getString(R.string.error_no_music)
+                    : getString(R.string.error_no_match, query));
         }
     }
 
@@ -242,10 +396,23 @@ public final class MusicService extends MediaBrowserServiceCompat implements Pla
 
     @Override
     public void onSongChanged(MusicLibrary.Song song) {
+        if (mError != null) {
+            mError = null;  // updateState() follows
+        }
         mSession.setMetadata(song.metadata());
         publishQueue();
         save();
-        if (mPlayback.isPlaying()) {
+        if (song.onUsb()) {
+            // Named from the file until its tags are read
+            mWorker.post(() -> {
+                final MusicLibrary.Song tagged = UsbLibrary.withTags(song);
+                mMain.post(() -> {
+                    if (tagged != song && mPlayback.current() == song) {
+                        mSession.setMetadata(tagged.metadata());
+                    }
+                });
+            });
+        } else if (mPlayback.isPlaying()) {
             mWorker.post(() -> {
                 mStore.played(song.id);
                 mMain.post(() -> notifyChildrenChanged(MusicLibrary.PLAYED));
@@ -258,6 +425,11 @@ public final class MusicService extends MediaBrowserServiceCompat implements Pla
         updateState();
     }
 
+    @Override
+    public void onError(MusicLibrary.Song song, boolean fatal) {
+        setError(getString(R.string.error_cant_play, song.title), fatal);
+    }
+
     private void publishQueue() {
         final List<MusicLibrary.Song> queue = mPlayback.queue();
         final int current = mPlayback.currentIndex();
@@ -266,8 +438,8 @@ public final class MusicService extends MediaBrowserServiceCompat implements Pla
         for (int i = from; i < Math.min(queue.size(), from + MAX_QUEUE); ++i) {
             final MusicLibrary.Song s = queue.get(i);
             items.add(new MediaSessionCompat.QueueItem(new MediaDescriptionCompat.Builder()
-                    .setMediaId(String.valueOf(s.id)).setTitle(s.title).setSubtitle(s.artist)
-                    .setIconUri(MusicLibrary.artUri(s.albumId)).build(), i));
+                    .setMediaId(s.key()).setTitle(s.title).setSubtitle(s.artist)
+                    .setIconUri(s.artUri()).build(), i));
         }
         mSession.setQueue(items);
         mSession.setQueueTitle(getString(R.string.queue_title));
@@ -276,9 +448,15 @@ public final class MusicService extends MediaBrowserServiceCompat implements Pla
     private void updateState() {
         final boolean playing = mPlayback.isPlaying();
         final MusicLibrary.Song song = mPlayback.current();
-        final boolean favorite = song != null && mStore.isFavorite(song.id);
+        final boolean favorite = song != null && !song.onUsb() && mStore.isFavorite(song.id);
         final Playback.Repeat repeat = mPlayback.repeat();
-        mSession.setPlaybackState(new PlaybackStateCompat.Builder()
+        final PlaybackStateCompat.Builder state = new PlaybackStateCompat.Builder();
+        if (mError != null) {
+            // Fatal: STATE_ERROR, the Media app shows the message instead of Now Playing's
+            // controls. Not fatal (a song was skipped): shown next to the playing state.
+            state.setErrorMessage(PlaybackStateCompat.ERROR_CODE_APP_ERROR, mError);
+        }
+        state
                 .setActions(ACTIONS)
                 .addCustomAction(ACTION_SHUFFLE, getString(mPlayback.shuffle()
                                 ? R.string.action_shuffle_on : R.string.action_shuffle_off),
@@ -288,11 +466,16 @@ public final class MusicService extends MediaBrowserServiceCompat implements Pla
                                 ? R.string.action_repeat_all : R.string.action_repeat_off),
                         repeat == Playback.Repeat.ONE ? R.drawable.ic_repeat_one
                                 : repeat == Playback.Repeat.ALL ? R.drawable.ic_repeat_on
-                                : R.drawable.ic_repeat_off)
-                .addCustomAction(ACTION_FAVORITE, getString(favorite
-                                ? R.string.action_unfavorite : R.string.action_favorite),
-                        favorite ? R.drawable.ic_favorite_on : R.drawable.ic_favorite_off)
-                .setState(song == null ? PlaybackStateCompat.STATE_NONE
+                                : R.drawable.ic_repeat_off);
+        // Favorites are library songs; not offered for a song played from a USB stick
+        if (song == null || !song.onUsb()) {
+            state.addCustomAction(ACTION_FAVORITE, getString(favorite
+                            ? R.string.action_unfavorite : R.string.action_favorite),
+                    favorite ? R.drawable.ic_favorite_on : R.drawable.ic_favorite_off);
+        }
+        mSession.setPlaybackState(state
+                .setState(mError != null && mErrorFatal ? PlaybackStateCompat.STATE_ERROR
+                        : song == null ? PlaybackStateCompat.STATE_NONE
                         : playing ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED,
                         mPlayback.positionMs(), playing ? 1f : 0f)
                 .setActiveQueueItemId(Math.max(0, mPlayback.currentIndex()))
@@ -303,7 +486,7 @@ public final class MusicService extends MediaBrowserServiceCompat implements Pla
                 ? PlaybackStateCompat.REPEAT_MODE_ONE
                 : mPlayback.repeat() == Playback.Repeat.ALL ? PlaybackStateCompat.REPEAT_MODE_ALL
                 : PlaybackStateCompat.REPEAT_MODE_NONE);
-        mSession.setActive(song != null);
+        mSession.setActive(song != null || mError != null);
         updateForeground(playing, song);
         if (!playing) save();
     }
@@ -338,11 +521,12 @@ public final class MusicService extends MediaBrowserServiceCompat implements Pla
         final int current = mPlayback.currentIndex();
         final int from = Math.max(0, Math.min(current - MAX_QUEUE / 2, queue.size() - MAX_QUEUE));
         for (int i = from; i < Math.min(queue.size(), from + MAX_QUEUE); ++i) {
-            ids.add(String.valueOf(queue.get(i).id));
+            ids.add(queue.get(i).key());
         }
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                .putString(KEY_QUEUE, TextUtils.join(",", ids))
+                .putString(KEY_QUEUE, TextUtils.join("\n", ids))
                 .putInt(KEY_INDEX, current - from)
+                .putString(KEY_CURRENT_KEY, current >= 0 ? queue.get(current).key() : "")
                 .putLong(KEY_POSITION, mPlayback.positionMs())
                 .putBoolean(KEY_SHUFFLE, mPlayback.shuffle())
                 .putString(KEY_REPEAT, mPlayback.repeat().name())
@@ -355,22 +539,22 @@ public final class MusicService extends MediaBrowserServiceCompat implements Pla
         final String saved = prefs.getString(KEY_QUEUE, "");
         if (saved.isEmpty()) return;
         final int index = prefs.getInt(KEY_INDEX, 0);
+        final String currentKey = prefs.getString(KEY_CURRENT_KEY, "");
         final long position = prefs.getLong(KEY_POSITION, 0);
         mPlayback.setRepeat(Playback.Repeat.valueOf(prefs.getString(KEY_REPEAT, "OFF")));
         mWorker.post(() -> {
-            final List<Long> ids = new ArrayList<>();
-            for (String id : saved.split(",")) {
-                try {
-                    ids.add(Long.parseLong(id));
-                } catch (NumberFormatException ignored) {
-                    // Skip.
-                }
-            }
-            final List<MusicLibrary.Song> songs = mLibrary.songsById(ids);
+            // Library songs by id, USB songs by path (gone if the stick isn't there)
+            // Saved before USB songs existed: comma-separated audio ids
+            final String[] keys = saved.contains("\n") || saved.startsWith(UsbLibrary.SONG_KEY)
+                    ? saved.split("\n") : saved.split(",");
+            final List<MusicLibrary.Song> songs = mLibrary.songsByKey(java.util.Arrays.asList(keys));
             mMain.post(() -> {
                 if (songs.isEmpty() || mPlayback.current() != null) return;
-                // Songs deleted since: keep the index in range.
-                final int i = Math.min(index, songs.size() - 1);
+                // The saved song by id; if it was deleted since, about where it was.
+                int i = Math.min(index, songs.size() - 1);
+                for (int j = 0; j < songs.size(); ++j) {
+                    if (songs.get(j).key().equals(currentKey)) i = j;
+                }
                 mPlayback.setQueue(songs, i, position, false);
                 mPlayback.setShuffle(prefs.getBoolean(KEY_SHUFFLE, false));
             });
