@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Car Launcher home: stock cards beside the map (media card only, no notification card).
+     Toggled at runtime by CarHomeSettings (OverlayManager, per user). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.gschuurman.carlauncher.stockcards">
+    <application android:hasCode="false" />
+    <overlay
+        android:targetPackage="com.android.car.carlauncher"
+        android:isStatic="false"
+        android:resourcesMap="@xml/overlays"
+        android:category="com.gschuurman.carlauncher.cards" />
+</manifest>

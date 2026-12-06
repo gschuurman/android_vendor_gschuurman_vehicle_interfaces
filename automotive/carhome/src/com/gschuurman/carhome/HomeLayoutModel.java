@@ -13,8 +13,10 @@ import android.util.Log;
 import androidx.annotation.Nullable;
 
 /**
- * The home screen layout: Car Launcher's maps card on the right (stock) or on the left (the
- * non-static overlay CarLauncherMapsLeftOverlay, enabled per user).
+ * The home screen layout, as non-static Car Launcher overlays enabled per user: the maps card on
+ * the right (stock) or on the left (CarLauncherMapsLeftOverlay), and the cards beside the map in
+ * Android Auto style (notification card above the media card, Car Launcher's default here) or
+ * stock (media card only, CarLauncherStockCardsOverlay).
  *
  * All methods do binder calls: call them off the main thread. Failures are thrown, never
  * swallowed: the caller shows them.
@@ -23,6 +25,7 @@ final class HomeLayoutModel {
     private static final String TAG = "CarHomeSettings";
 
     static final String MAPS_LEFT_OVERLAY = "com.gschuurman.carlauncher.mapsleft";
+    static final String STOCK_CARDS_OVERLAY = "com.gschuurman.carlauncher.stockcards";
 
     private final Context mContext;
     private final OverlayManager mOverlayManager;
@@ -35,9 +38,9 @@ final class HomeLayoutModel {
     }
 
     /** @throws IllegalStateException when the overlay isn't installed for this user */
-    boolean isMapsLeft() {
+    boolean isEnabled(String overlay) {
         final OverlayInfo info =
-                mOverlayManager.getOverlayInfo(MAPS_LEFT_OVERLAY, Process.myUserHandle());
+                mOverlayManager.getOverlayInfo(overlay, Process.myUserHandle());
         if (info == null) {
             throw new IllegalStateException(mContext.getString(R.string.overlay_missing));
         }
@@ -45,7 +48,7 @@ final class HomeLayoutModel {
     }
 
     /**
-     * Switches the layout. Car Launcher recreates its activity on the overlay change, but its map
+     * Switches an overlay on or off. Car Launcher recreates its activity on the overlay change, but its map
      * panel then keeps the old (now invisible) maps task: force-stopping the maps app makes Car
      * Launcher start a fresh one in the new panel.
      *
@@ -54,9 +57,9 @@ final class HomeLayoutModel {
      * @throws SecurityException, IllegalStateException when the layout couldn't be switched
      */
     @Nullable
-    String setMapsLeft(boolean left) {
-        Log.i(TAG, "maps " + (left ? "left" : "right") + " for user " + Process.myUserHandle());
-        mOverlayManager.setEnabled(MAPS_LEFT_OVERLAY, left, Process.myUserHandle());
+    String setEnabled(String overlay, boolean enabled) {
+        Log.i(TAG, overlay + (enabled ? " on" : " off") + " for user " + Process.myUserHandle());
+        mOverlayManager.setEnabled(overlay, enabled, Process.myUserHandle());
 
         final String maps = defaultMapsPackage(mContext.getPackageManager());
         if (maps == null) {

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<overlay>
+    <item target="array/config_homeCardModuleClasses_vertical"
+        value="@array/config_homeCardModuleClasses_vertical"/>
+</overlay>

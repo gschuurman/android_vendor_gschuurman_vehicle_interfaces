@@ -3,9 +3,13 @@
     <string name="app_name">Startscherm</string>
 
     <string name="home_layout_title">Indeling startscherm</string>
-    <string name="home_layout_summary">Kaart links of rechts</string>
+    <string name="home_layout_summary">Kaart links of rechts, meldingskaart</string>
     <string name="layout_maps_right">Kaart rechts</string>
     <string name="layout_maps_left">Kaart links</string>
+    <string name="category_map">Kaart</string>
+    <string name="category_cards">Kaarten naast de kaart</string>
+    <string name="cards_android_auto">Android Auto-stijl: laatste melding boven de media</string>
+    <string name="cards_stock">Standaard: alleen media</string>
     <string name="applying">Bezig met toepassen…</string>
     <string name="applied">Toegepast</string>
     <string name="failed">Mislukt: %1$s</string>

@@ -3,7 +3,8 @@ package {
 }
 
 // Home screen settings, injected into Car Settings: "Home screen layout" (Display) switches the
-// Car Launcher maps card between right (stock) and left; "Hide apps" (Apps) disables launcher apps
+// Car Launcher maps card between right (stock) and left, and the cards beside it between Android
+// Auto style (notification card) and stock; "Hide apps" (Apps) disables launcher apps
 // for the current user. No AOSP changes: the layout is a runtime overlay (below).
 android_app {
     name: "CarHomeSettings",
@@ -30,7 +31,10 @@ android_app {
         "DisplayCompatIntentApp",
     ],
 
-    required: ["CarLauncherMapsLeftOverlay"],
+    required: [
+        "CarLauncherMapsLeftOverlay",
+        "CarLauncherStockCardsOverlay",
+    ],
 }
 
 // Maps card on the left: mirrored copy of Car Launcher's layout-land/car_launcher.xml.
@@ -41,6 +45,16 @@ runtime_resource_overlay {
     name: "CarLauncherMapsLeftOverlay",
     resource_dirs: ["overlay-mapsleft/res"],
     manifest: "overlay-mapsleft/AndroidManifest.xml",
+    certificate: "platform",
+    product_specific: true,
+}
+
+// Stock cards beside the map (media card only): Car Launcher here defaults to the Android Auto
+// style notification card above the media card. Same rules as the maps-left overlay above.
+runtime_resource_overlay {
+    name: "CarLauncherStockCardsOverlay",
+    resource_dirs: ["overlay-stockcards/res"],
+    manifest: "overlay-stockcards/AndroidManifest.xml",
     certificate: "platform",
     product_specific: true,
 }

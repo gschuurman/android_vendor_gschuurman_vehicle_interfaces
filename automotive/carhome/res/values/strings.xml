@@ -3,9 +3,13 @@
     <string name="app_name">Home screen</string>
 
     <string name="home_layout_title">Home screen layout</string>
-    <string name="home_layout_summary">Map on the left or on the right</string>
+    <string name="home_layout_summary">Map left or right, notification card</string>
     <string name="layout_maps_right">Map on the right</string>
     <string name="layout_maps_left">Map on the left</string>
+    <string name="category_map">Map</string>
+    <string name="category_cards">Cards beside the map</string>
+    <string name="cards_android_auto">Android Auto style: latest notification above the media</string>
+    <string name="cards_stock">Standard: media only</string>
     <string name="applying">Applying…</string>
     <string name="applied">Applied</string>
     <!-- %1$s: the error message -->
