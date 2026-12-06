@@ -233,17 +233,18 @@ final class UsbLibrary {
         return song(file);
     }
 
-    /** A song named from its file and folders: Stick/Artist/Album/01 - Title.mp3. */
+    /** A song named from its file and folders (or tags already read): Stick/Artist/Album/01 - Title.mp3. */
     private MusicLibrary.Song song(File file) {
-        final File root = rootOf(file);
-        final File albumDir = file.getParentFile();
-        String album = null, artist = null;
-        if (albumDir != null && !albumDir.equals(root)) {
-            album = albumDir.getName();
-            final File artistDir = albumDir.getParentFile();
-            if (artistDir != null && !artistDir.equals(root)) artist = artistDir.getName();
-        }
-        return new MusicLibrary.Song(file, Names.title(null, file.getName()), artist, album, 0);
+        return song(file, 0);
+    }
+
+    /**
+     * A song with its tags where known. Files whose tags aren't read yet are read until
+     * 'deadlineNanos' (System.nanoTime); 0 reads none.
+     */
+    private MusicLibrary.Song song(File file, long deadlineNanos) {
+        final UsbTags.Entry e = UsbTags.tagged(rootOf(file), file, deadlineNanos);
+        return new MusicLibrary.Song(file, e.title, e.artist, e.album, 0);
     }
 
     /**
@@ -313,9 +314,13 @@ final class UsbLibrary {
         return rootOf(dir) != null;
     }
 
+    /** Reading tags for one listing stops after this long; the rest is named from its files. */
+    private static final long TAGS_BUDGET_NANOS = 4_000_000_000L;
+
     private List<MusicLibrary.Song> songsIn(File dir) {
         final List<MusicLibrary.Song> songs = new ArrayList<>();
-        for (File f : audioFiles(dir)) songs.add(song(f));
+        final long deadline = System.nanoTime() + TAGS_BUDGET_NANOS;
+        for (File f : audioFiles(dir)) songs.add(song(f, deadline));
         return songs;
     }
 

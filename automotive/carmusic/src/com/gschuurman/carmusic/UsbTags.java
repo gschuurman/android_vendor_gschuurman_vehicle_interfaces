@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Tags (title, artist, album) of the songs on a USB stick, for choosing what to import by artist
@@ -47,7 +48,29 @@ final class UsbTags {
         boolean isCancelled();
     }
 
+    /** Tags read so far in this process, by file path: {stamp, title, artist, album}. */
+    private static final Map<String, String[]> sMemory = new ConcurrentHashMap<>();
+
     private UsbTags() {
+    }
+
+    /**
+     * A song of a stick with its tags, for browsing. Tags come from memory; a file not read yet
+     * is read now unless 'deadlineNanos' (System.nanoTime) has passed or is 0, in which case it
+     * is named from its file and folders (the tags come with the next listing).
+     */
+    static Entry tagged(File root, File f, long deadlineNanos) {
+        final String stamp = f.length() + ":" + f.lastModified();
+        String[] tags = sMemory.get(f.getPath());
+        if (tags == null || !tags[0].equals(stamp)) {
+            if (deadlineNanos == 0 || System.nanoTime() - deadlineNanos > 0) {
+                tags = new String[] {stamp, "", "", ""};
+            } else {
+                tags = readTags(f, stamp);
+                sMemory.put(f.getPath(), tags);
+            }
+        }
+        return entry(root, f, tags);
     }
 
     /** Tags of every song on the stick, in scan (path) order; null if cancelled. */
@@ -67,8 +90,10 @@ final class UsbTags {
             final File f = files.get(i);
             final String stamp = f.length() + ":" + f.lastModified();
             String[] tags = cache.get(f.getPath());
+            if (tags == null || !tags[0].equals(stamp)) tags = sMemory.get(f.getPath());
             if (tags == null || !tags[0].equals(stamp)) tags = readTags(f, stamp);
             fresh.put(f.getPath(), tags);
+            sMemory.put(f.getPath(), tags);
             entries.add(entry(root, f, tags));
         }
         progress.onProgress(files.size(), files.size());

@@ -36,6 +36,7 @@ public final class MusicService extends MediaBrowserServiceCompat implements Pla
     private static final String TAG = "CarMusic";
     private static final String CHANNEL = "playback";
     private static final int NOTIFICATION_ID = 1;
+    private static final int USB_REMOVED_ID = 5;
     private static final String PREFS = "playback";
     private static final String KEY_QUEUE = "queue", KEY_INDEX = "index", KEY_POSITION = "position",
             KEY_SHUFFLE = "shuffle", KEY_REPEAT = "repeat", KEY_CURRENT_KEY = "current_key";
@@ -107,6 +108,10 @@ public final class MusicService extends MediaBrowserServiceCompat implements Pla
                 stickRemoved(intent.getData().getPath());
             }
             notifyChildrenChanged(MusicLibrary.FOLDERS);
+            if (Intent.ACTION_MEDIA_MOUNTED.equals(intent.getAction())) {
+                // The stick's files may not be readable yet; list again a moment later
+                mMain.postDelayed(() -> notifyChildrenChanged(MusicLibrary.FOLDERS), 3000);
+            }
         }
     };
 
@@ -126,7 +131,20 @@ public final class MusicService extends MediaBrowserServiceCompat implements Pla
         int index = current != null ? Math.max(0, kept.indexOf(current)) : 0;
         mPlayback.setQueue(kept, Math.min(index, Math.max(0, kept.size() - 1)),
                 wasCurrent ? 0 : mPlayback.positionMs(), !wasCurrent && mPlayback.isPlaying());
-        if (wasCurrent) setError(getString(R.string.error_usb_removed), true);
+        if (wasCurrent) {
+            setError(getString(R.string.error_usb_removed), true);
+            // The Media app may not show the session error: don't leave the old title in the
+            // mini player, and say it in a notification too.
+            final MusicLibrary.Song now = mPlayback.current();
+            mSession.setMetadata(now != null ? now.metadata() : null);
+            getSystemService(NotificationManager.class).notify(USB_REMOVED_ID,
+                    new NotificationCompat.Builder(this, CHANNEL)
+                            .setSmallIcon(R.drawable.ic_music)
+                            .setContentTitle(getString(R.string.error_usb_removed))
+                            .setAutoCancel(true)
+                            .setTimeoutAfter(15000)
+                            .build());
+        }
     }
 
     @Override
