@@ -423,9 +423,9 @@ gps_z = 30.0;               // -1 = same height as the USB-A centres
 mic_x = -60.0;   mic_hole_diam = 6.2;                     // 3.5 mm panel jack, M6 thread (e.g. PJ-392)
 rca_x = -45.0;   rca_hole_diam = 10.0;                    // RCA panel jack (same size as the prototype)
 // K-line socket (2026-12-14): Glenn's straight B2B-XH-A 2-pin (measured 8 W x 6 D x 7 H)
-// glued into a pocket in the back plate, pins inward (pin bottom flush with the inner
-// face), mouth outward. The pocket = plate hole + an outside collar, so the header is
-// held over 3 + kl_collar_h mm. The OBD lead ends in an XHP-2 (female). Pin 1 = K.
+// glued into a pocket in the back plate, pins inward, mouth outward (0.5 proud).
+// The pocket = plate hole + a collar on the INSIDE (outer face flat, Glenn 2026-12-14),
+// so the header is held over 3 + kl_collar_h mm. The OBD lead ends in an XHP-2 (female). Pin 1 = K.
 // Placed between the old GPS spot and the main-board edge: the inside (pins, solder,
 // wires) is free over X -19..-6, z 25..41 (VIM3 antenna is at the far left, Glenn).
 kl_x = -12.0;  kl_z = 33.0;           // header centre (assembly X, z)
@@ -1596,8 +1596,8 @@ module back_plate() {
         union() {
             translate([-(chassis_w/2), 0, 0])
                 cube([chassis_w, back_plate_thickness, chassis_h]);
-            // outside collar round the K-line header
-            translate([kl_x - kl_hdr[0]/2 - kl_fit - kl_collar_wall, back_plate_thickness - 0.01, kl_z - kl_hdr[1]/2 - kl_fit - kl_collar_wall])
+            // inside collar round the K-line header (outer face stays flat, Glenn)
+            translate([kl_x - kl_hdr[0]/2 - kl_fit - kl_collar_wall, -kl_collar_h, kl_z - kl_hdr[1]/2 - kl_fit - kl_collar_wall])
                 cube([kl_hdr[0] + 2*(kl_fit + kl_collar_wall), kl_collar_h + 0.01, kl_hdr[1] + 2*(kl_fit + kl_collar_wall)]);
             // tongue over the M2X rear edge (holds the VIM3 stack down at the back)
             translate([back_tongue_xs[0], -back_tongue_depth, m2x_bottom_z + m2x_pcb_t + ret_air])
@@ -1638,7 +1638,7 @@ module back_plate() {
         io_label(rca_x, io_row_z - 9.5, "CAM");
 
         // --- K-line XH header pocket (through the plate and the outside collar) ---
-        translate([kl_x - kl_hdr[0]/2 - kl_fit, -1, kl_z - kl_hdr[1]/2 - kl_fit])
+        translate([kl_x - kl_hdr[0]/2 - kl_fit, -kl_collar_h - 1, kl_z - kl_hdr[1]/2 - kl_fit])
             cube([kl_hdr[0] + 2*kl_fit, back_plate_thickness + kl_collar_h + 2, kl_hdr[1] + 2*kl_fit]);
         io_label(kl_x, kl_z - 8.5, "K-LINE");
         io_label(kl_x + kl_hdr[0]/2 + kl_collar_wall + 2.4, kl_z, "K");   // pin 1 (K) on this side, seen from behind
@@ -1672,8 +1672,9 @@ module back_plate() {
 
 module kline_header_ghost() {
     y0 = front_wall_thickness + enclosure_depth;
-    color("White") translate([kl_x - kl_hdr[0]/2, y0, kl_z - kl_hdr[1]/2]) cube([kl_hdr[0], kl_hdr[2], kl_hdr[1]]);
-    color("Silver") for (px = [-1.25, 1.25]) translate([kl_x + px - 0.32, y0 - 3.4, kl_z - 0.32]) cube([0.64, 3.4, 0.64]);
+    yh = y0 + back_plate_thickness + 0.5 - kl_hdr[2];   // header base (pin side), mouth 0.5 proud outside
+    color("White") translate([kl_x - kl_hdr[0]/2, yh, kl_z - kl_hdr[1]/2]) cube([kl_hdr[0], kl_hdr[2], kl_hdr[1]]);
+    color("Silver") for (px = [-1.25, 1.25]) translate([kl_x + px - 0.32, yh - 3.4, kl_z - 0.32]) cube([0.64, 3.4, 0.64]);
 }
 
 // --- 5. SIDE PANELS ---
@@ -2153,5 +2154,6 @@ if (part_to_print == "assembly") {
 } else if (part_to_print == "top") {
     translate([0, 0, lid_thickness]) rotate([180, 0, 0]) top_panel();   // outer face down, ribs up
 } else if (part_to_print == "back_plate") {
-    rotate([90,0,0]) back_plate();
+    // outer (flat) face on the bed; the tongue and the K-line collar point up
+    translate([0, 0, back_plate_thickness]) rotate([-90,0,0]) back_plate();
 }
