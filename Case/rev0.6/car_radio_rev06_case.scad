@@ -14,7 +14,7 @@
 //    so the screen ribbon needs an extension that wraps under the board, and the HDMI
 //    socket J13 faces the VIM3 side, so there is an HDMI bay behind the VIM3 stack.
 //  * Back plate: USB-A x3 (RTL-SDR + 2 external), RCA (reverse camera), 3.5 mm jack
-//    (car microphone), SMA bulkhead (GPS antenna), one cable slit (ISO pigtails = power).
+//    (car microphone), SMA bulkhead (GPS antenna, beside CAM since 2026-12-14), one cable slit (ISO pigtails = power).
 //    The old audio jack / SPDIF cutouts are removed.
 //
 // Coordinate system (assembly): X = 0 at the centre, +X to the right seen from the
@@ -415,12 +415,24 @@ add_back_plate = true;
 back_plate_thickness = 3.0;
 io_row_z = 34.0;            // height of the jack row (above the HDMI plug)
 // Panel jacks, X positions (assembly X)
-gps_x = 6.0;     gps_hole_diam = 6.6;  gps_flat = true;  // SMA bulkhead 1/4"-36 with anti-rotation flat
-// GPS sits next to the USB row (left of the SDR port seen from behind), at USB height;
-// behind it is only the low J14 corner of the main board.
-gps_z = -1;                 // -1 = same height as the USB-A centres
+gps_x = -30.0;   gps_hole_diam = 6.6;  gps_flat = true;  // SMA bulkhead 1/4"-36 with anti-rotation flat
+// GPS moved 2026-12-14 (Glenn): at X 6 it sat right behind the K-line module's XH plug
+// (module on H8/J10). Now beside CAM/MIC, over the rear of the M2X. z 30 keeps the
+// inside nut (8 AF, 9.2 across corners) clear of the top-panel boss at X -30 (z 37.5+).
+gps_z = 30.0;               // -1 = same height as the USB-A centres
 mic_x = -60.0;   mic_hole_diam = 6.2;                     // 3.5 mm panel jack, M6 thread (e.g. PJ-392)
 rca_x = -45.0;   rca_hole_diam = 10.0;                    // RCA panel jack (same size as the prototype)
+// K-line socket (2026-12-14): Glenn's straight B2B-XH-A 2-pin (measured 8 W x 6 D x 7 H)
+// glued into a pocket in the back plate, pins inward (pin bottom flush with the inner
+// face), mouth outward. The pocket = plate hole + an outside collar, so the header is
+// held over 3 + kl_collar_h mm. The OBD lead ends in an XHP-2 (female). Pin 1 = K.
+// Placed between the old GPS spot and the main-board edge: the inside (pins, solder,
+// wires) is free over X -19..-6, z 25..41 (VIM3 antenna is at the far left, Glenn).
+kl_x = -12.0;  kl_z = 33.0;           // header centre (assembly X, z)
+kl_hdr = [8.0, 6.0, 7.0];             // header W (X) x D (z) x H, Glenn 2026-12-14
+kl_fit = 0.15;                        // per side; printed holes come out small, glue fills the rest
+kl_collar_wall = 1.6;
+kl_collar_h = 3.5;                    // 3 plate + 3.5 = 6.5: the mouth stands 0.5 proud
 // USB-A cutouts
 usb_hole_w = 15.0;
 usb_hole_h = 8.0;
@@ -1584,6 +1596,9 @@ module back_plate() {
         union() {
             translate([-(chassis_w/2), 0, 0])
                 cube([chassis_w, back_plate_thickness, chassis_h]);
+            // outside collar round the K-line header
+            translate([kl_x - kl_hdr[0]/2 - kl_fit - kl_collar_wall, back_plate_thickness - 0.01, kl_z - kl_hdr[1]/2 - kl_fit - kl_collar_wall])
+                cube([kl_hdr[0] + 2*(kl_fit + kl_collar_wall), kl_collar_h + 0.01, kl_hdr[1] + 2*(kl_fit + kl_collar_wall)]);
             // tongue over the M2X rear edge (holds the VIM3 stack down at the back)
             translate([back_tongue_xs[0], -back_tongue_depth, m2x_bottom_z + m2x_pcb_t + ret_air])
                 cube([back_tongue_xs[1] - back_tongue_xs[0], back_tongue_depth + 0.01, 2.0]);
@@ -1622,6 +1637,12 @@ module back_plate() {
         round_hole(rca_x, io_row_z, rca_hole_diam);
         io_label(rca_x, io_row_z - 9.5, "CAM");
 
+        // --- K-line XH header pocket (through the plate and the outside collar) ---
+        translate([kl_x - kl_hdr[0]/2 - kl_fit, -1, kl_z - kl_hdr[1]/2 - kl_fit])
+            cube([kl_hdr[0] + 2*kl_fit, back_plate_thickness + kl_collar_h + 2, kl_hdr[1] + 2*kl_fit]);
+        io_label(kl_x, kl_z - 8.5, "K-LINE");
+        io_label(kl_x + kl_hdr[0]/2 + kl_collar_wall + 2.4, kl_z, "K");   // pin 1 (K) on this side, seen from behind
+
         // --- USB-A (aligned to the USB module sockets) ---
         for (i = [0 : len(usb_xs) - 1]) {
             translate([usb_xs[i], -1, usb_a_z])
@@ -1648,6 +1669,12 @@ module back_plate() {
     }
 }
 
+
+module kline_header_ghost() {
+    y0 = front_wall_thickness + enclosure_depth;
+    color("White") translate([kl_x - kl_hdr[0]/2, y0, kl_z - kl_hdr[1]/2]) cube([kl_hdr[0], kl_hdr[2], kl_hdr[1]]);
+    color("Silver") for (px = [-1.25, 1.25]) translate([kl_x + px - 0.32, y0 - 3.4, kl_z - 0.32]) cube([0.64, 3.4, 0.64]);
+}
 
 // --- 5. SIDE PANELS ---
 // Insert bosses (local side-panel frame: x 0 = outer face, inward +x)
@@ -1983,6 +2010,14 @@ module ghost_boards() {
     for (h = [vim3_head, j13_head]) color("DarkSlateGray")
         translate([h[0], h[2], h[4]]) cube([h[1] - h[0], h[3] - h[2], h[5] - h[4]]);
 
+    // K-line module r0.1 on H8 / J10 (KiCad x 65-93.5, y 11.5-32) on 11 mm standoffs,
+    // with its right-angle XH (J2 at 83.5, 23.2) and a mated plug facing the back plate.
+    kl_a = mb2body([65, 11.5]); kl_b = mb2body([93.5, 32]);
+    color("Crimson", 0.85) translate([kl_a[0], kl_a[1], module_bottom_z]) cube([kl_b[0] - kl_a[0], kl_b[1] - kl_a[1], 1.6]);
+    kx = mb2body([83.5, 19.0]); ky = mb2body([93.5, 27.5]);
+    color("White") translate([kx[0], kx[1], module_bottom_z + 1.6]) cube([ky[0] - kx[0], ky[1] - kx[1], 6.0]);
+    color("Ivory") translate([kx[0], ky[1], module_bottom_z + 1.6]) cube([ky[0] - kx[0], 4.0, 6.0]);   // mated XH plug
+
     // Panel jacks behind the back plate (body length inside the case)
     y_in = enclosure_depth;
     for (j = [[gps_x, 8.0, 10.0, gps_zz], [mic_x, 8.0, 12.0, io_row_z], [rca_x, 12.0, 15.0, io_row_z]])
@@ -2058,6 +2093,7 @@ if (part_to_print == "assembly") {
     }
 
     color("DarkGray") din_front_plate();
+    if (show_boards) kline_header_ghost();
 
     color("LightGray", 0.5) translate([-(chassis_w/2), front_wall_thickness, 0]) side_panel_gen(false);
     color("LightGray", 0.5) translate([(chassis_w/2), front_wall_thickness, 0]) side_panel_gen(true);
