@@ -2,8 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.schuurman.vim3.volumecontrol">
 
-    <!-- Required to adjust car audio volume groups via CarAudioManager. -->
-    <uses-permission android:name="android.car.permission.CAR_CONTROL_AUDIO_VOLUME"/>
+    <!-- AAOS AudioService (HardeningEnforcer) refuses adjustVolume() from apps without it. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS_PRIVILEGED"/>
 
     <application
         android:label="Volume Control"
@@ -12,7 +12,8 @@
 
         <receiver
             android:name=".VolumeControlReceiver"
-            android:exported="true">
+            android:exported="true"
+            android:permission="android.permission.STATUS_BAR_SERVICE">
             <intent-filter>
                 <action android:name="com.schuurman.vim3.volumecontrol.VOLUME_UP"/>
                 <action android:name="com.schuurman.vim3.volumecontrol.VOLUME_DOWN"/>
