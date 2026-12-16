@@ -8,5 +8,9 @@
         android:label="Phone USB tethering"
         android:persistent="true"
         android:directBootAware="true"
-        android:hasCode="true" />
+        android:hasCode="true">
+        <service
+            android:name=".TetherService"
+            android:exported="false" />
+    </application>
 </manifest>

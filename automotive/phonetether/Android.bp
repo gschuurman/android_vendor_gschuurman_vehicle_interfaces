@@ -2,7 +2,8 @@
 // the same cable (only the phone's shell may start USB tethering; no app or root on the phone).
 // Needs USB debugging on the phone and, once, "Always allow" for the head unit's key.
 // Settings.Global phone_tether_enabled (default 1), phone_tether_serials (optional allowlist).
-// Runs persistent as system uid in the system user, so USB access needs no permission dialog.
+// The persistent system-user process only watches; TetherService does the work in the foreground
+// user (UsbService opens devices for that user only) and grants itself the device (MANAGE_USB).
 android_app {
     name: "PhoneTether",
     srcs: ["src/**/*.java"],
