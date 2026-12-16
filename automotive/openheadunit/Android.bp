@@ -1,6 +1,7 @@
-// Open Headunit (github.com/andreknieriem/open-headunit) 4.2.0-beta1, built from our fork
-// github.com/gschuurman/open-headunit branch feature/AAOS_audio_channel_discovery (b05aae97), github flavor
-// (`./gradlew assembleGithubRelease`, unsigned; default_dev_cert signs it). On top of v.4.2.0-beta1:
+// Open Headunit (github.com/andreknieriem/open-headunit) 4.2.0, built from our fork
+// github.com/gschuurman/open-headunit, local branch aaos-rebase-420 (094936373; replaces
+// feature/AAOS_audio_channel_discovery once force-pushed), github flavor
+// (`./gradlew assembleGithubRelease`, unsigned; default_dev_cert signs it). On top of v.4.2.0:
 // - AAOS head unit: drop the map and navigation intent filters (MAIN + APP_MAPS without DEFAULT made the
 //   package manager drop the map card's "Always" choice, handoff D4; NAVIGATE/geo:/google.navigation:/maps
 //   links go to the nav app, never a HUR-vs-Maps chooser);
