@@ -133,7 +133,7 @@ bar_split = true;
 bar_screws = [[-86.0, 0.0], [-25.2, 3.4], [86.0, 0.0]];   // [x, y above cap_y] = KiCad (102.35,106.4) (163.15,103.0) (274.35,106.4)
 bar_boss_d = 5.5;
 bar_pcb_size = [176.7, 11.5];
-bar_pcb_clear = 0.25;
+bar_pcb_clear = 0.5;            // per side (Glenn 2026-12-16: v4 PCB was tight in the 0.25 pocket)
 bar_back_ribs = [-68.58, -45.72, 33.02, 58.42];   // extra PCB supports behind the board (between solder joints)
 
 /* [Tray mount: hook-on bracket + carrier (Glenn, 2026-11-09)] */
@@ -1206,7 +1206,8 @@ include <pcb4_data.scad>
 bar_v4 = true;
 b4_pcb_top = cap_y + 6.4;                 // PCB top edge (bar y); PCB local ky -> bar y = b4_pcb_top - ky
 b4_boss_d = 7.6;
-b4_insert = [insert_hole_diameter, 5.0, insert_guide_diameter];   // M3 insert bore d, depth, guide
+b4_insert_len = 4.0;                      // Glenn has all lengths (2026-12-16): M3 x 4 insert, top 0.2 below the cap flange
+b4_insert = [insert_hole_diameter, b4_insert_len + 0.5, insert_guide_diameter];   // M3 insert bore d, depth, guide
 b4_m3_clear = 3.5;                        // printed holes come out small (Glenn: holes too small)
 b4_csk_d = 6.6;                           // countersink at the back face (M3 head 6.0 + 0.6)
 b4_base_top = -1.0;                       // bar_back base -3.5..-1.0 (2.5 thick; was 1.5)
@@ -1237,6 +1238,12 @@ b4_bh_win = [3.5, 7.0];                   // light window d front / d back (flar
 b4_leg_relief = [4.2, 2.4];               // pocket around a leg joint: length (x), width (y)
 b4_leg_relief_back = 2.0;                 // depth into the bar_back standoff (solder fillet + clipped leg tail)
 b4_leg_relief_front = 1.2;                // depth into the bar_front boss (cranked leg 1.0 above the board)
+// Simplified bar_back (Glenn 2026-12-16: the rib frame was cramped): no ribs between the solder joints any more.
+// One support block behind every switch (between its legs, between the diode rows: carries the press force
+// straight into the base), the 3 standoffs, and full-length walls above and below the PCB for stiffness.
+b4_simple_back = true;
+b4_pad = [4.4, 3.6];                      // support block behind each switch: x (legs at +-3.7, joint r ~1.3), y (diodes from +-2.3)
+b4_edge_gap = 0.5;                        // stiffening walls stay this far from the PCB outline
 function b4_legs_near_m3() = [for (x = btn_xs) for (dx = [-3.7, 3.7]) for (h = pcb4_m3)
     if (norm([x + dx - h[0], 0 - h[1]]) < b4_boss_d/2 + b4_leg_relief[0]/2) [x + dx, 0]];
 module b4_leg_relief_2d() for (l = b4_legs_near_m3()) translate([l[0], cap_y + l[1]])
@@ -1311,6 +1318,7 @@ module bar_back_v4() {
                 translate([-W/2 + bar_wall, tb_y0 + bar_wall, b4_base_top]) cube([W - 2 * bar_wall, ytop - (tb_y0 + bar_wall), btn_pcb_back_z - b4_base_top + 1]);
             }
             translate([-W/2 + 1, tb_y1 - 1, -tongue_t]) cube([W - 2, tongue_h + 1, tongue_t]);
+            if (!b4_simple_back) {
             // two long ribs under the PCB (interrupted at the JST window)
             // (cut out over every SS14: SMA body 2.5-2.9 wide would sit right against the rib)
             difference() {
@@ -1320,6 +1328,13 @@ module bar_back_v4() {
             }
             // cross ribs behind every switch (between its legs)
             for (x = btn_xs) translate([x - 0.6, b4y(b4_ribB[1]), b4_base_top - 0.01]) cube([1.2, b4_ribB[1] - b4_ribA[0], btn_pcb_back_z - b4_base_top + 0.01]);
+            } else {
+                // support block behind every switch
+                for (x = btn_xs) translate([x - b4_pad[0]/2, cap_y - b4_pad[1]/2, b4_base_top - 0.01]) cube([b4_pad[0], b4_pad[1], btn_pcb_back_z - b4_base_top + 0.01]);
+                // full-length walls just above and below the PCB (the bar becomes a stiff channel)
+                translate([-W/2 + bar_wall - 0.01, tb_y0 + bar_wall - 0.01, b4_base_top - 0.01]) cube([W - 2 * bar_wall + 0.02, b4y(11.5) - b4_edge_gap - (tb_y0 + bar_wall) + 0.01, btn_pcb_back_z - b4_base_top + 0.01]);
+                translate([-W/2 + bar_wall - 0.01, b4_pcb_top + b4_edge_gap, b4_base_top - 0.01]) cube([W - 2 * bar_wall + 0.02, ytop - (b4_pcb_top + b4_edge_gap) + 0.01, btn_pcb_back_z - b4_base_top + 0.01]);
+            }
             // M3 standoffs
             for (h = pcb4_m3) translate([h[0], cap_y + h[1], b4_base_top - 0.01]) cylinder(d=b4_boss_d, h=btn_pcb_back_z - b4_base_top + 0.01, $fn=40);
             // strap screw bosses
