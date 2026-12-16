@@ -244,6 +244,22 @@ Screws, only M3 countersunk (DIN 7991):
 Assembly: caps into bar_front, cap_plate on with 2x M3x6, PCB in, bar_back on with 3x M3x12, plug the cables in,
 then the bar onto the tray.
 
+## Button bar v5 (2026-12-16): simpler bar_back, Vol+ fix
+
+Vol+ triggered badly. It is the only switch with an M3 standoff on its own row (H2, x -26.8, 8.8 mm away): the d 7.6
+standoffs of bar_front and bar_back reached over the right solder joint of Vol+, so the PCB was clamped on the solder
+fillet. The insert next to it also reached to 0.1 mm under the front skin, about 1 mm from the Vol+ cap pocket.
+Same PCB (v4), same caps and cap_plate. Changed:
+- `bar_back`: the long ribs and cross ribs between the solder joints are gone (cramped). One support block
+  (4.4 x 3.6) behind every switch, between its legs and the diode rows, plus full-length walls just above and below
+  the PCB for stiffness. Relief pockets in the standoffs where a switch leg comes close (`b4_leg_relief`).
+- `bar_front`: PCB pocket 0.5 per side (was 0.25, the PCB was tight); holes for **M3 x 4** heat inserts (was 5),
+  so the insert stays below the cap flange; leg relief in the bosses.
+Print: `stl/bar_front.stl`, `stl/bar_back.stl`. Screws unchanged (3x M3x12 countersunk). v4 bar parts in
+`stl/obsolete_2026-12-16/`. Renders in `render/bar_v5/`.
+For a PCB re-order: the switch leg slots are 90 degrees wrong (legs must be twisted), and the BH1750 footprint
+columns are swapped.
+
 ## GPS hole moved, K-line socket (2026-12-14)
 
 - The GPS SMA hole was at X 6 at USB height, right behind the K-line module's XH plug (module on H8/J10). It now sits at X -30, z 30, beside CAM and MIC, over the rear of the M2X. z 30 keeps the inside nut clear of the top-panel boss at X -30. The K-line module and its mated XH plug are now in the ghosts.
