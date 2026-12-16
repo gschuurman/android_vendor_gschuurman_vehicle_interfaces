@@ -21,12 +21,13 @@
 #include "pico/bootrom.h"
 #include "pico/stdlib.h"
 #include "kline_sm.h"
+#include "lux_filter.h"
 #include "power_sm.h"
 #include "usb_link.h"
 
 #define FW_MAJOR 0
 #define FW_MINOR 2
-#define FW_PATCH 12
+#define FW_PATCH 13
 
 #define BL_PWM_HZ 32768u        // same period (30518 ns) the VHAL used on the VIM3 PWM
 #define LOW_BATT_MV 12200       // shut down from suspend below this (~50% charge at rest: the car must still start)...
@@ -639,7 +640,7 @@ static void lux_task(void) {
         bl_ready = true;  // sensor failed: never keep the display dark
         return;
     }
-    lux = lux < 0 ? v : (lux * 3 + v) / 4;
+    lux = lux_filter(lux, v);
     if (!brightness_from_host) brightness = brightness_from_lux(lux);
     bl_ready = true;
     bh_next = now_ms + 200;

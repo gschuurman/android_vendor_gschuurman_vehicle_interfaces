@@ -6,3 +6,4 @@ test/test_kline_sm
 build-*/
 test/test_fw_update
 test/test_btn_decode
+test/test_lux_filter
