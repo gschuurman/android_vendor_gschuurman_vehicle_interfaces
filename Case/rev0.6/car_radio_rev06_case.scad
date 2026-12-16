@@ -1231,6 +1231,16 @@ b4_cp_ear_z0 = btn_pcb_back_z + 0.4;      // 4.32: bottom of the ear (stays insi
 b4_csk3 = 5.6;                            // M3 DIN 7991 head
 tongue_m3 = true;                         // Glenn 2026-11-15: only M3. Tongue: M3x6 countersunk into M3 short inserts in the tray
 b4_bh_win = [3.5, 7.0];                   // light window d front / d back (flared)
+// 2026-12-16 (vol+ triggers badly): the middle M3 standoff (x -26.8, on the switch row) reaches over the right
+// solder joint of Vol+ (leg at x -31.86, standoff edge -30.6). Relief pockets in both standoffs for every switch
+// leg that comes this close, so the board is clamped flat and not on a solder fillet / leg tail.
+b4_leg_relief = [4.2, 2.4];               // pocket around a leg joint: length (x), width (y)
+b4_leg_relief_back = 2.0;                 // depth into the bar_back standoff (solder fillet + clipped leg tail)
+b4_leg_relief_front = 1.2;                // depth into the bar_front boss (cranked leg 1.0 above the board)
+function b4_legs_near_m3() = [for (x = btn_xs) for (dx = [-3.7, 3.7]) for (h = pcb4_m3)
+    if (norm([x + dx - h[0], 0 - h[1]]) < b4_boss_d/2 + b4_leg_relief[0]/2) [x + dx, 0]];
+module b4_leg_relief_2d() for (l = b4_legs_near_m3()) translate([l[0], cap_y + l[1]])
+    hull() for (sx = [-1, 1]) translate([sx * (b4_leg_relief[0] - b4_leg_relief[1])/2, 0]) circle(d=b4_leg_relief[1], $fn=24);
 function b4y(ky) = b4_pcb_top - ky;
 // cap envelope (cap + flange + clearance), 2D, at a cap position
 module b4_cap_env_2d(c=0.4) offset(delta=c) hull() { pill_2d(cap_w, cap_h); square([cap_w - 1.2, cap_h + 2 * cap_flange], center=true); }
@@ -1262,6 +1272,7 @@ module bar_front_v4() {
         for (x = btn_xs) translate([x, cap_y, cap_flange_back_z - 0.8]) linear_extrude(bar_skin_back - cap_flange_back_z + 0.8 + 0.01) b4_cap_env_2d();
         // M3 heat inserts, pressed in from the PCB side
         for (h = pcb4_m3) translate([h[0], cap_y + h[1], btn_pcb_front_z]) heatset_insert_bore(depth=b4_insert[1], hole_d=b4_insert[0], guide_d=b4_insert[2]);
+        translate([0, 0, btn_pcb_front_z - 0.01]) linear_extrude(b4_leg_relief_front + 0.01) b4_leg_relief_2d();
         for (p = pcb4_head) translate([p[0], cap_y + p[1], b4_cp_back + b4_cp_ear - 0.01]) cylinder(d=b4_cp_screw[0], h=b4_cp_screw[1], $fn=16);
         // light window over the BH1750 chip (module centre)
         translate([pcb4_bh[0], cap_y + pcb4_bh[1], bar_skin_back - 0.01]) cylinder(d1=b4_bh_win[1], d2=b4_bh_win[0], h=bar_skin + 0.02, $fn=40);
@@ -1320,6 +1331,7 @@ module bar_back_v4() {
             translate([0, 0, 1 - 0.01]) cylinder(d1=b4_csk_d, d2=b4_m3_clear, h=(b4_csk_d - b4_m3_clear)/2, $fn=40);
             cylinder(d=b4_csk_d, h=1.01, $fn=40);
         }
+        translate([0, 0, btn_pcb_back_z - b4_leg_relief_back]) linear_extrude(b4_leg_relief_back + 0.01) b4_leg_relief_2d();
         // tongue screws: M3x6 countersunk into M3 short inserts in the tray (Glenn: only M3)
         for (x = tongue_screw_xs) translate([x, tb_y1 + tongue_screw_y, -tongue_t - 1]) {
             cylinder(d=b4_m3_clear, h=tongue_t + 2, $fn=24);
