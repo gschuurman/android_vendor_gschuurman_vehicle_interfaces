@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Music started on the phone plays in the car. With the default (false) the A2DP sink
+         never takes audio focus for playback the phone starts, and AvrcpControllerStateMachine
+         answers every PLAYING with a "courtesy" AVRCP pause, so the phone pauses every few
+         seconds and CarMediaService never switches the source to Bluetooth. -->
+    <bool name="a2dp_sink_automatically_request_audio_focus">true</bool>
+</resources>

@@ -1,0 +1,6 @@
+// Bluetooth (com.android.bluetooth, in the btservices APEX) configuration for the head unit.
+runtime_resource_overlay {
+    name: "Vim3BluetoothOverlay",
+    product_specific: true,
+    certificate: "platform",
+}
