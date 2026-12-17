@@ -166,6 +166,9 @@ static constexpr char kGnssPpsProp[] = "vendor.vehicle.gnss_pps";
 static constexpr char kLastFixProp[] = "persist.vendor.gnss.last_fix";
 static constexpr double kDefaultLat = 52.1;
 static constexpr double kDefaultLon = 5.1;
+// The VHAL starts before Android sets the clock (it reads 1970 then): until the clock is past this
+// (2026-01-01) the sun is ignored and only the light sensor counts.
+static constexpr int64_t kClockSetAfterUtc = 1767225600;
 // Light sensor thresholds, tunable without a rebuild (defaults: LuxDarkness::Config).
 static constexpr char kNightDarkLuxProp[] = "persist.vendor.vehicle.night_dark_lux";
 static constexpr char kNightLightLuxProp[] = "persist.vendor.vehicle.night_light_lux";
@@ -765,14 +768,16 @@ void SchuurmanVehicleHardware::updateNightMode(bool force) {
         }
         const int64_t now = mTestUtc != 0 ? mTestUtc : static_cast<int64_t>(time(nullptr));
         const SunInfo sun = sunInfo(lat, lon, now);
-        const bool sunIsDown = sun.elevationDeg < kSunsetElevationDeg;
+        const bool clockSet = now >= kClockSetAfterUtc;
+        const bool sunIsDown = clockSet && sun.elevationDeg < kSunsetElevationDeg;
         const int32_t lux = mTestLux != -2 ? mTestLux : mLux.load();
         const bool dark = mLuxDarkness.sample(lux, cfg);
         night = (sunIsDown || dark) ? 1 : 0;
         reason = android::base::StringPrintf(
-                "sun %s (elevation %.1f deg at %.2f,%.2f %s, %s UTC%s; sunrise %s, sunset %s UTC), "
+                "sun %s%s (elevation %.1f deg at %.2f,%.2f %s, %s UTC%s; sunrise %s, sunset %s UTC), "
                 "light sensor %d lux%s: %s (dark below %d lux for %d s, light from %d lux for %d s)",
-                sunIsDown ? "down" : "up", sun.elevationDeg, lat, lon, where,
+                sunIsDown ? "down" : "up", clockSet ? "" : " (clock not set yet: ignored)",
+                sun.elevationDeg, lat, lon, where,
                 utcClock(now).c_str(), mTestUtc != 0 ? " test" : "", utcClock(sun.sunriseUtc).c_str(),
                 utcClock(sun.sunsetUtc).c_str(), lux, mTestLux != -2 ? " test" : "",
                 dark ? "dark" : "not dark", cfg.darkLux, cfg.darkSeconds, cfg.lightLux,
