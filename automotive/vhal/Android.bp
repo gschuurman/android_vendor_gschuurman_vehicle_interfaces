@@ -17,6 +17,7 @@ cc_binary {
         "Main.cpp",
         "McuLink.cpp",
         "MemsDecoder.cpp",
+        "NightMode.cpp",
         "SchuurmanVehicleHardware.cpp",
     ],
 
@@ -68,6 +69,17 @@ cc_test_host {
     srcs: [
         "MemsDecoder.cpp",
         "MemsDecoderTest.cpp",
+    ],
+    local_include_dirs: ["."],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+}
+
+// Host test for the night mode logic (sun position, light sensor hysteresis): m night_mode_test
+cc_test_host {
+    name: "night_mode_test",
+    srcs: [
+        "NightMode.cpp",
+        "NightModeTest.cpp",
     ],
     local_include_dirs: ["."],
     cflags: ["-Wall", "-Wextra", "-Werror"],

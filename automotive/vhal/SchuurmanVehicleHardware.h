@@ -16,6 +16,7 @@
 
 #include "McuLink.h"
 #include "MemsDecoder.h"
+#include "NightMode.h"
 
 namespace android {
 namespace hardware {
@@ -79,6 +80,11 @@ class SchuurmanVehicleHardware : public IVehicleHardware {
     void updateAudioMute();
 
     void housekeepingLoop();
+    // NIGHT_MODE from the sun and the light sensor (NightMode.h); once a second. `force` emits it
+    // even when unchanged.
+    void updateNightMode(bool force);
+    std::string nightModeStatus() const;
+    std::string handleNightDump(const std::vector<std::string>& options);
     void updateParkingBrake(bool force);
     void displayStateLoop();
     std::string findDisplayDpmsPath();
@@ -118,6 +124,18 @@ class SchuurmanVehicleHardware : public IVehicleHardware {
     std::atomic<int32_t> mIgnitionState;
     std::atomic<int32_t> mParkingBrakeOn;
     std::atomic<int32_t> mNightMode;
+    std::atomic<int32_t> mHeadlights{-1};  // MCU illumination input: logged, no longer used
+    // Night mode inputs and state (housekeeping thread; dump reads under the lock).
+    mutable std::mutex mNightMutex;
+    LuxDarkness mLuxDarkness GUARDED_BY(mNightMutex);
+    std::string mNightReason GUARDED_BY(mNightMutex);
+    // Test overrides from `dumpsys android.hardware.automotive.vehicle.IVehicle/default --night-test`
+    // (memory only, gone when the VHAL restarts).
+    bool mTestLatLon GUARDED_BY(mNightMutex) = false;
+    double mTestLat GUARDED_BY(mNightMutex) = 0;
+    double mTestLon GUARDED_BY(mNightMutex) = 0;
+    int64_t mTestUtc GUARDED_BY(mNightMutex) = 0;   // 0: real clock
+    int32_t mTestLux GUARDED_BY(mNightMutex) = -2;  // -2: real sensor
     std::atomic<float> mSpeed;
     std::atomic<int32_t> mLux;
     std::atomic<bool> mPpsSeen{false};

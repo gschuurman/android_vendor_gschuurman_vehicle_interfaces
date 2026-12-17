@@ -15,6 +15,8 @@
 #include <aidl/android/hardware/automotive/vehicle/VehicleUnit.h>
 
 #include <android-base/logging.h>
+#include <android-base/parsedouble.h>
+#include <android-base/parseint.h>
 #include <android-base/properties.h>
 #include <android-base/stringprintf.h>
 
@@ -159,6 +161,16 @@ static constexpr int32_t kOffDelayLongS = 3600;  // 1 h (2026-11-20: ~2.3 W in d
 static constexpr int32_t kOffDelayShortS = 15 * 60;
 // GNSS PPS edge for the GNSS HAL: "<CLOCK_BOOTTIME ns of the edge>,<pulse count>".
 static constexpr char kGnssPpsProp[] = "vendor.vehicle.gnss_pps";
+// Night mode (NightMode.h). Last GNSS position, "lat,lon" rounded to 0.1 deg, kept across reboots
+// by the GNSS HAL; without one the sun is computed for the middle of the Netherlands.
+static constexpr char kLastFixProp[] = "persist.vendor.gnss.last_fix";
+static constexpr double kDefaultLat = 52.1;
+static constexpr double kDefaultLon = 5.1;
+// Light sensor thresholds, tunable without a rebuild (defaults: LuxDarkness::Config).
+static constexpr char kNightDarkLuxProp[] = "persist.vendor.vehicle.night_dark_lux";
+static constexpr char kNightLightLuxProp[] = "persist.vendor.vehicle.night_light_lux";
+static constexpr char kNightDarkSecondsProp[] = "persist.vendor.vehicle.night_dark_s";
+static constexpr char kNightLightSecondsProp[] = "persist.vendor.vehicle.night_light_s";
 // Set by the audio HAL while the primary output PCM runs (DACs clocked).
 static constexpr char kOutputRunningProp[] = "vendor.audio.output_running";
 // If the audio HAL never reports a running output, release the mute anyway after this.
@@ -209,6 +221,7 @@ SchuurmanVehicleHardware::SchuurmanVehicleHardware()
     LOG(INFO) << "Initializing SchuurmanVehicleHardware (MCU link, protocol "
               << MCU_PROTO_VERSION << ")";
 
+    updateNightMode(false);  // a boot after sunset starts in night mode
     mHousekeepingThread = std::thread(&SchuurmanVehicleHardware::housekeepingLoop, this);
 
     mDisplayDpmsPath = findDisplayDpmsPath();
@@ -543,8 +556,10 @@ void SchuurmanVehicleHardware::onMcuProps(const std::vector<mcu_prop_t>& props, 
                 if (mIgnitionState.exchange(p.v0) != p.v0 || snapshot) emitInt(prop, p.v0);
                 break;
             case MCU_PROP_NIGHT_MODE:
-                if (mNightMode.exchange(p.v0 ? 1 : 0) != (p.v0 ? 1 : 0) || snapshot)
-                    emitInt(prop, p.v0 ? 1 : 0);
+                // The illumination (headlight) input. NIGHT_MODE comes from the sun and the
+                // light sensor instead (updateNightMode): the lights are always on.
+                if (mHeadlights.exchange(p.v0 ? 1 : 0) != (p.v0 ? 1 : 0))
+                    LOG(INFO) << "Headlight input " << (p.v0 ? 1 : 0) << " (not used for night mode)";
                 break;
             case MCU_PROP_PERF_VEHICLE_SPEED: {
                 float speed;
@@ -680,6 +695,7 @@ void SchuurmanVehicleHardware::updateParkingBrake(bool force) {
 
 void SchuurmanVehicleHardware::housekeepingLoop() {
     int settingsTick = 0;
+    int nightTick = 0;
 
     while (!mShuttingDown.load()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
@@ -698,11 +714,138 @@ void SchuurmanVehicleHardware::housekeepingLoop() {
 
         updateParkingBrake(false);
         updateAudioMute();
+        if (++nightTick >= 4) {  // every second
+            nightTick = 0;
+            updateNightMode(false);
+        }
         if (++settingsTick >= 8) {  // every 2 s
             settingsTick = 0;
             syncPersistedMcuSettings();
         }
     }
+}
+
+// ---------------------------------------------------------------- night mode
+
+static std::string utcClock(int64_t t) {
+    if (t == 0) return "--:--";
+    const time_t tt = static_cast<time_t>(t);
+    std::tm tm{};
+    gmtime_r(&tt, &tm);
+    return android::base::StringPrintf("%02d:%02d", tm.tm_hour, tm.tm_min);
+}
+
+void SchuurmanVehicleHardware::updateNightMode(bool force) {
+    const std::string fix = android::base::GetProperty(kLastFixProp, "");
+    const LuxDarkness::Config cfg{
+            .darkLux = android::base::GetIntProperty(kNightDarkLuxProp, LuxDarkness::Config{}.darkLux, 0,
+                                                     1000000),
+            .lightLux = android::base::GetIntProperty(kNightLightLuxProp,
+                                                      LuxDarkness::Config{}.lightLux, 0, 1000000),
+            .darkSeconds = android::base::GetIntProperty(kNightDarkSecondsProp,
+                                                         LuxDarkness::Config{}.darkSeconds, 1,
+                                                         LuxDarkness::kMaxSeconds),
+            .lightSeconds = android::base::GetIntProperty(kNightLightSecondsProp,
+                                                          LuxDarkness::Config{}.lightSeconds, 1,
+                                                          LuxDarkness::kMaxSeconds),
+    };
+
+    int32_t night;
+    std::string reason;
+    {
+        std::lock_guard<std::mutex> lk(mNightMutex);
+        double lat = kDefaultLat, lon = kDefaultLon;
+        const char* where = "default, no GNSS fix stored";
+        if (mTestLatLon) {
+            lat = mTestLat;
+            lon = mTestLon;
+            where = "test";
+        } else if (parseLatLon(fix, &lat, &lon)) {
+            where = "last GNSS fix";
+        }
+        const int64_t now = mTestUtc != 0 ? mTestUtc : static_cast<int64_t>(time(nullptr));
+        const SunInfo sun = sunInfo(lat, lon, now);
+        const bool sunIsDown = sun.elevationDeg < kSunsetElevationDeg;
+        const int32_t lux = mTestLux != -2 ? mTestLux : mLux.load();
+        const bool dark = mLuxDarkness.sample(lux, cfg);
+        night = (sunIsDown || dark) ? 1 : 0;
+        reason = android::base::StringPrintf(
+                "sun %s (elevation %.1f deg at %.2f,%.2f %s, %s UTC%s; sunrise %s, sunset %s UTC), "
+                "light sensor %d lux%s: %s (dark below %d lux for %d s, light from %d lux for %d s)",
+                sunIsDown ? "down" : "up", sun.elevationDeg, lat, lon, where,
+                utcClock(now).c_str(), mTestUtc != 0 ? " test" : "", utcClock(sun.sunriseUtc).c_str(),
+                utcClock(sun.sunsetUtc).c_str(), lux, mTestLux != -2 ? " test" : "",
+                dark ? "dark" : "not dark", cfg.darkLux, cfg.darkSeconds, cfg.lightLux,
+                cfg.lightSeconds);
+        mNightReason = reason;
+    }
+    if (mNightMode.exchange(night) != night || force) {
+        LOG(INFO) << "Night mode " << night << ": " << reason;
+        emitInt(static_cast<int32_t>(VehicleProperty::NIGHT_MODE), night);
+    }
+}
+
+std::string SchuurmanVehicleHardware::nightModeStatus() const {
+    std::lock_guard<std::mutex> lk(mNightMutex);
+    return android::base::StringPrintf("  night %d: %s; headlight input %d (not used)\n",
+                                       mNightMode.load(), mNightReason.c_str(), mHeadlights.load());
+}
+
+// --night                      status
+// --night-test [lat=D lon=D] [utc=UNIX_SECONDS] [lux=N]   override inputs (real = back to the real one)
+// --night-test off             all inputs real again
+std::string SchuurmanVehicleHardware::handleNightDump(const std::vector<std::string>& options) {
+    std::string err;
+    if (options[0] == "--night-test") {
+        std::lock_guard<std::mutex> lk(mNightMutex);
+        for (size_t i = 1; i < options.size(); i++) {
+            const std::string& o = options[i];
+            const size_t eq = o.find('=');
+            const std::string key = o.substr(0, eq);
+            const std::string val = eq == std::string::npos ? "" : o.substr(eq + 1);
+            if (o == "off") {
+                mTestLatLon = false;
+                mTestUtc = 0;
+                mTestLux = -2;
+            } else if ((key == "lat" || key == "lon") && val == "real") {
+                mTestLatLon = false;
+            } else if (key == "lat" || key == "lon") {
+                double v = 0;
+                if (!android::base::ParseDouble(val, &v, key == "lat" ? -90.0 : -180.0,
+                                                key == "lat" ? 90.0 : 180.0)) {
+                    err += "bad " + o + "\n";
+                    continue;
+                }
+                if (!mTestLatLon) {
+                    mTestLat = kDefaultLat;
+                    mTestLon = kDefaultLon;
+                }
+                (key == "lat" ? mTestLat : mTestLon) = v;
+                mTestLatLon = true;
+            } else if (key == "utc") {
+                int64_t v = 0;
+                if (val == "real") mTestUtc = 0;
+                else if (android::base::ParseInt(val, &v, int64_t{1})) mTestUtc = v;
+                else err += "bad " + o + "\n";
+            } else if (key == "lux") {
+                int32_t v = 0;
+                if (val == "real") mTestLux = -2;
+                else if (android::base::ParseInt(val, &v, -1)) mTestLux = v;
+                else err += "bad " + o + "\n";
+            } else {
+                err += "unknown " + o + "\n";
+            }
+        }
+        LOG(INFO) << "Night mode test inputs: position "
+                  << (mTestLatLon ? android::base::StringPrintf("%.4f,%.4f", mTestLat, mTestLon)
+                                  : "real")
+                  << ", utc " << (mTestUtc ? std::to_string(mTestUtc) : "real") << ", lux "
+                  << (mTestLux != -2 ? std::to_string(mTestLux) : "real");
+    } else if (options[0] != "--night") {
+        return "unknown option " + options[0] + "\n";
+    }
+    // The housekeeping thread applies new inputs within a second (one lux sample per second).
+    return err + nightModeStatus();
 }
 
 // ---------------------------------------------------------------- display
@@ -1336,7 +1479,13 @@ StatusCode SchuurmanVehicleHardware::updateSampleRate(int32_t, int32_t, float) {
     return StatusCode::OK;
 }
 
-DumpResult SchuurmanVehicleHardware::dump(const std::vector<std::string>&) {
+DumpResult SchuurmanVehicleHardware::dump(const std::vector<std::string>& options) {
+    if (!options.empty() && options[0].rfind("--night", 0) == 0) {
+        DumpResult result;
+        result.callerShouldDumpState = false;
+        result.buffer = handleNightDump(options);
+        return result;
+    }
     std::string out = "Schuurman VHAL\n";
     out += "  MCU: " + std::string(mMcu.connected() ? "connected on " + mMcu.devicePath()
                                                      : "not connected") + "\n";
@@ -1353,6 +1502,7 @@ DumpResult SchuurmanVehicleHardware::dump(const std::vector<std::string>&) {
             mCurrentGear.load(), mIgnitionState.load(), mParkingBrakeOn.load(),
             mHandbrakeRaw.load() ? "on" : "off", mHandbrakeSeen.load() ? 1 : 0, mNightMode.load(),
             mSpeed.load(), mLux.load());
+    out += nightModeStatus();
     out += android::base::StringPrintf("  brightness %d (set by Android)\n", mCurrentBrightness.load());
     {
         std::lock_guard<std::mutex> lk(mMemsMutex);
