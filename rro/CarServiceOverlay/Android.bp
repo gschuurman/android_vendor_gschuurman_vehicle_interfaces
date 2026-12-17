@@ -1,0 +1,6 @@
+// Car service (com.android.car.updatable, CarServiceCustomization) configuration for the head unit.
+runtime_resource_overlay {
+    name: "Vim3CarServiceOverlay",
+    product_specific: true,
+    sdk_version: "current",
+}

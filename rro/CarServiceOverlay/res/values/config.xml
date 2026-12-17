@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- One media source for playback and browsing. With independent playback (AOSP default
+         true) music started on the phone only became the playback source: the Media app, its
+         dock icon and the browse view stayed on the previous app (e.g. CarMusic), so Bluetooth
+         audio never "opened". Now the source the car plays is also the one the Media app shows. -->
+    <bool name="config_mediaSourceIndependentPlayback">false</bool>
+</resources>
