@@ -1,2 +1,3 @@
 persist.vendor.gnss.device    u:object_r:vendor_gnss_prop:s0 exact string
 ro.vendor.gnss.device         u:object_r:vendor_gnss_prop:s0 exact string
+persist.vendor.gnss.last_fix  u:object_r:vendor_gnss_fix_prop:s0 exact string

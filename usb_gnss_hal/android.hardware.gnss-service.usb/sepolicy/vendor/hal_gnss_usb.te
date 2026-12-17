@@ -26,3 +26,6 @@ get_prop(hal_gnss_usb, vendor_gnss_prop)
 
 # 9. vendor.vehicle.gnss_pps: GNSS PPS edge timestamps published by the VHAL.
 get_prop(hal_gnss_usb, vendor_vehicle_prop)
+
+# 10. persist.vendor.gnss.last_fix: last position for the VHAL's night mode.
+set_prop(hal_gnss_usb, vendor_gnss_fix_prop)

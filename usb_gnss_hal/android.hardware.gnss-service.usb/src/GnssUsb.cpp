@@ -32,6 +32,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <ctime>
 #include <functional>
@@ -570,6 +571,28 @@ void GnssUsb::PublishLocation(const GnssLocation& location) {
     if (auto cb = Callback()) cb->gnssLocationCb(location);
 }
 
+// Keeps the last position, rounded to 0.1 deg (~10 km; the sun moves 0.4 min per 0.1 deg of
+// longitude), in persist.vendor.gnss.last_fix for the VHAL's night mode (sunset/sunrise), so it
+// also has a position after a reboot and while no app asks for GNSS. Written only when the rounded
+// value changes: at most every ~7 km of driving.
+static void RememberFix(double lat, double lon, double hAccMeters) {
+    static constexpr char kLastFixProp[] = "persist.vendor.gnss.last_fix";
+    static std::mutex m;
+    static std::string last = ::android::base::GetProperty(kLastFixProp, "");
+    if (!std::isfinite(lat) || !std::isfinite(lon) || hAccMeters > 5000) return;
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%.1f,%.1f", lat, lon);
+    std::lock_guard<std::mutex> lk(m);
+    if (last == buf) return;
+    if (::android::base::SetProperty(kLastFixProp, buf)) {
+        LOG(INFO) << "Position for night mode: " << buf << " (was " << (last.empty() ? "unset" : last)
+                  << ")";
+        last = buf;
+    } else {
+        LOG(WARNING) << "Cannot set " << kLastFixProp;
+    }
+}
+
 static int32_t I4(const std::vector<uint8_t>& p, size_t off) {
     return static_cast<int32_t>(p[off] | (p[off + 1] << 8) | (p[off + 2] << 16) |
                                 (static_cast<uint32_t>(p[off + 3]) << 24));
@@ -658,6 +681,7 @@ void GnssUsb::HandleUbx(uint8_t cls, uint8_t id, const std::vector<uint8_t>& p) 
         }
 
         PublishLocation(loc);
+        RememberFix(loc.latitudeDegrees, loc.longitudeDegrees, loc.horizontalAccuracyMeters);
 
         static int64_t lastLogMs = 0;
         if (lastPvtMs_ - lastLogMs > 10000) {
@@ -947,6 +971,7 @@ void GnssUsb::ReaderThreadMain() {
                         std::shared_ptr<IGnssCallback> cb = Callback();
                         // NAV-PVT carries the same fix with real accuracies.
                         if (now - lastPvtMs_ < kPvtStaleMs) cb.reset();
+                        else RememberFix(fix->latDeg, fix->lonDeg, 0);
                         if (cb) {
                             GnssLocation loc{};
                             loc.gnssLocationFlags = GnssLocation::HAS_LAT_LONG |
